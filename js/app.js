@@ -112,7 +112,7 @@ async function initFirebase(){
     fs.onSnapshot(fs.collection(db, "reports"), snap => {
       rpError = false;
       reports = snap.docs.map(q => { const x = q.data({ serverTimestamps:"estimate" }), ms = t => (t && t.toMillis) ? t.toMillis() : null;
-        return { id:q.id, ho:x.ho | 0, cat:x.cat || "", text:x.text || "", name:x.name || "", done:!!x.done, at:ms(x.createdAt) ?? Date.now(), doneAt:ms(x.doneAt) }; });
+        return { id:q.id, ho:x.ho | 0, cat:x.cat || "", text:x.text || "", name:x.name || "", imgs:cleanImgs(x.imgs, 3), done:!!x.done, at:ms(x.createdAt) ?? Date.now(), doneAt:ms(x.doneAt) }; });
       drawReports();
     }, () => { rpError = true; drawReports(); });
     fs.onSnapshot(fs.collection(db, "profiles"), snap => {
@@ -129,7 +129,7 @@ async function initFirebase(){
       bdError = false;
       const ms = t => (t && t.toMillis) ? t.toMillis() : null;
       posts = snap.docs.map(q => { const x = q.data({ serverTimestamps:"estimate" });
-        return { id:q.id, parent:x.parent || null, cat:x.cat || "", title:x.title || "", url:x.url || "", text:x.text || "", name:x.name || "", hos:normHos(x), uid:x.uid || "", deleted:!!x.deleted, spoiler:!!x.spoiler, at:ms(x.createdAt) ?? Date.now(), editedAt:ms(x.editedAt) }; });
+        return { id:q.id, parent:x.parent || null, cat:x.cat || "", title:x.title || "", url:x.url || "", text:x.text || "", name:x.name || "", hos:normHos(x), imgs:cleanImgs(x.imgs, 4), uid:x.uid || "", deleted:!!x.deleted, spoiler:!!x.spoiler, at:ms(x.createdAt) ?? Date.now(), editedAt:ms(x.editedAt) }; });
       drawBoard();
     }, () => { bdError = true; drawBoard(); });
   } catch(e){ setLiveMode("error"); }
@@ -195,7 +195,7 @@ try { reports = JSON.parse(localStorage.getItem(RP_KEY) || "[]"); } catch(e){}
 const persistReports = () => { try { localStorage.setItem(RP_KEY, JSON.stringify(reports)); } catch(e){} };
 async function addReport(r){
   if(liveMode === "firestore" && fbCtx){
-    await fbCtx.fs.addDoc(fbCtx.fs.collection(fbCtx.db, "reports"), { ho:r.ho, cat:r.cat, text:r.text, name:r.name, done:false, createdAt:fbCtx.fs.serverTimestamp() });
+    await fbCtx.fs.addDoc(fbCtx.fs.collection(fbCtx.db, "reports"), { ho:r.ho, cat:r.cat, text:r.text, name:r.name, imgs:r.imgs || [], done:false, createdAt:fbCtx.fs.serverTimestamp() });
   } else {
     reports.unshift({ id:"L" + Date.now(), ...r, done:false, at:Date.now(), doneAt:null });
     persistReports(); drawReports();
@@ -217,6 +217,7 @@ function reportCard(r, done){
   return `<article class="rp${done ? " done" : ""}" style="--c:${esc(col)}">
     <div class="rp-head"><span class="rp-ho">${esc(who)}</span><span class="rp-cat">${esc(r.cat)}</span><span class="rp-meta">${esc(r.name || "名無し")} ・ ${fmtTime(r.at)}</span></div>
     <p class="rp-text">${esc(r.text)}</p>
+    ${imgsHtml(r.imgs)}
     ${done ? `<div class="rp-ok">✓ 修正済み ${fmtTime(r.doneAt)}</div>` : isAdmin() ? `<button class="btn rp-btn" data-rdone="${esc(r.id)}">修正済みにする</button>` : ""}
   </article>`;
 }
@@ -255,6 +256,7 @@ function reportsHtml(){
       <label>お名前(任意)<input id="rp-name" maxlength="20" value="${esc(nm)}" autocomplete="off"></label>
     </div>
     <textarea id="rp-text" maxlength="500" rows="4" placeholder="${rpPh(state.rpCat)}"></textarea>
+    ${attHtml("rp", IMG_MAX.report, "report")}
     <div class="rp-act"><button class="btn rp-send" id="rp-send">送信</button><span id="rp-msg" role="status"></span>${liveStatusHtml()}</div>
     <div class="rp-err" id="rp-err" hidden>報告の読み込みに失敗しました(Firestoreのルールに reports が入っているか確認してください)。</div>
   </div>
@@ -270,11 +272,13 @@ document.addEventListener("click", async e => {
     const name = document.getElementById("rp-name").value.trim().slice(0, 20);
     const say = (m, bad) => { msg.textContent = m; msg.className = bad ? "bad" : "ok"; };
     if(!text){ say("内容を入力してください", true); return; }
+    if(attBusy("rp")){ say("画像のアップロードが終わるまでお待ちください", true); return; }
     btn.disabled = true;
     try {
-      await addReport({ ho:parseInt(document.getElementById("rp-ho").value, 10) || 0, cat:document.getElementById("rp-cat").value, text:text.slice(0, 500), name });
+      await addReport({ ho:parseInt(document.getElementById("rp-ho").value, 10) || 0, cat:document.getElementById("rp-cat").value, text:text.slice(0, 500), name, imgs:attUrls("rp") });
       setName(name);
       document.getElementById("rp-text").value = "";
+      att.rp = []; attRedraw("rp");
       say("送信しました。ありがとうございます", false);
     } catch(err){ say("送信に失敗しました。時間をおいてもう一度試してください", true); }
     btn.disabled = false;
@@ -326,7 +330,126 @@ async function editPost(id, patch){
   if(useFs()) await fbCtx.fs.updateDoc(fbCtx.fs.doc(fbCtx.db, "posts", id), { ...patch, editedAt:fbCtx.fs.serverTimestamp() });
   else { const x = posts.find(y => y.id === id); if(x){ Object.assign(x, patch, { editedAt:Date.now() }); persistPosts(); drawBoard(); } }
 }
-let bdEdit = null;   // 編集中の下書き { id, reply, cat, title, url, text, hos }
+let bdEdit = null;
+/* 編集をやめたら、編集中に新しく上げた画像はサーバーから消す */
+function cancelEditImgs(){ if(!bdEdit) return; attUrls("e").filter(u => !(bdEdit.origImgs || []).includes(u)).forEach(deleteImage); att.e = []; }   // 編集中の下書き { id, reply, cat, title, url, text, hos }
+/* ===== 画像の添付(カラフルボックスの roado-up に送る) =====
+   firebase-config.js の UPLOAD_URL があり、DBに接続しているときだけ使える。
+   画像はブラウザで縮小してから送り(位置情報もここで消える)、サーバーでもう一度作り直して保存される */
+const UP_BASE = (() => { try { return typeof UPLOAD_URL === "string" && /^https:\/\/[^\s"'<>]+$/.test(UPLOAD_URL) ? UPLOAD_URL.replace(/\/?$/, "/") : ""; } catch(e){ return ""; } })();
+const IMG_BASE = UP_BASE ? UP_BASE + "img/" : "";
+const IMG_MAX = { post:4, reply:4, report:3 };
+const canUpload = () => !!(UP_BASE && useFs() && fbAuth && fbAuth.auth.currentUser);
+const isOurImg = u => typeof u === "string" && !!IMG_BASE && u.startsWith(IMG_BASE) && /^\d{6}\/[0-9a-f]{24}\.(webp|png)$/.test(u.slice(IMG_BASE.length));
+const cleanImgs = (a, max) => Array.isArray(a) ? a.filter(isOurImg).slice(0, max) : [];
+async function shrinkImage(file){
+  if(!/^image\/(jpeg|png|gif|webp)$/.test(file.type)) throw new Error("画像ファイル(JPEG・PNG・GIF・WebP)を選んでください");
+  if(file.size > 40 * 1024 * 1024) throw new Error("画像が大きすぎます");
+  let bmp;
+  try { bmp = await createImageBitmap(file, { imageOrientation:"from-image" }); }
+  catch(e){ try { bmp = await createImageBitmap(file); } catch(e2){ throw new Error("画像を読み込めませんでした"); } }
+  const s = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(bmp.width * s)); c.height = Math.max(1, Math.round(bmp.height * s));
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  if(bmp.close) bmp.close();
+  const toBlob = (t, q) => new Promise(r => c.toBlob(r, t, q));
+  let blob = await toBlob("image/webp", 0.9);                                   // 画像はバイナリのまま送る(文字列には変換しない)
+  if(!blob || blob.type !== "image/webp") blob = await toBlob(/png|gif/.test(file.type) ? "image/png" : "image/jpeg", 0.9);
+  if(!blob) throw new Error("画像を読み込めませんでした");
+  if(blob.size > 10 * 1024 * 1024) throw new Error("画像が大きすぎます(1枚10MBまで)");
+  return blob;
+}
+let lastUpAt = 0;                                              // サーバーは「3秒に1枚」まで。続けて送るときはここで待つ
+async function uploadImage(file, kind){
+  if(!canUpload()) throw new Error("今は画像を送れません(DBに接続しているときだけ使えます)");
+  const blob = await shrinkImage(file);
+  const wait = lastUpAt + 3200 - Date.now(); if(wait > 0) await new Promise(r => setTimeout(r, wait));
+  lastUpAt = Date.now();
+  const token = await fbAuth.auth.currentUser.getIdToken();
+  const fd = new FormData();
+  fd.append("file", blob, "image." + (blob.type.split("/")[1] || "img")); fd.append("kind", kind);
+  let res, j = null;
+  try { res = await fetch(UP_BASE + "upload.php", { method:"POST", headers:{ Authorization:"Bearer " + token }, body:fd }); }
+  catch(e){ throw new Error("画像のサーバーにつながりませんでした"); }
+  try { j = await res.json(); } catch(e){}
+  if(!res.ok || !j || !j.ok) throw new Error((j && j.message) || "アップロードに失敗しました(" + res.status + ")");
+  if(!isOurImg(j.url)) throw new Error("アップロード先の設定(UPLOAD_URL)を確認してください");
+  return j.url;
+}
+async function deleteImage(url){
+  if(!isOurImg(url) || !canUpload()) return;
+  try {
+    const token = await fbAuth.auth.currentUser.getIdToken(), fd = new FormData();
+    fd.append("file", url.slice(IMG_BASE.length));
+    await fetch(UP_BASE + "delete.php", { method:"POST", headers:{ Authorization:"Bearer " + token }, body:fd });
+  } catch(e){}
+}
+/* 添付欄: 入力欄ごとに置き場(slot)を分けて持つ。new=新規投稿 / r:<ID>=返信 / e=編集中 / rp=不具合報告 */
+const att = {};
+const attList = slot => att[slot] || (att[slot] = []);
+const attUrls = slot => attList(slot).filter(x => x.url).map(x => x.url);
+const attBusy = slot => attList(slot).some(x => x.busy);
+function attHtml(slot, max, kind){
+  if(!UP_BASE) return "";
+  const list = attList(slot), ok = canUpload();
+  const items = list.map((x, i) => x.busy
+    ? `<span class="att-i att-busy" title="アップロード中">送信中…</span>`
+    : `<span class="att-i"><img src="${esc(x.url)}" alt="" loading="lazy"><button type="button" class="att-rm" data-attrm="${esc(slot)}" data-i="${i}" aria-label="この画像を外す">×</button></span>`).join("");
+  const add = list.length < max
+    ? `<label class="att-add${ok ? "" : " off"}" title="${ok ? `画像を添付(${max}枚まで)` : "DBに接続しているときだけ使えます"}">画像を添付<input type="file" accept="image/jpeg,image/png,image/gif,image/webp" multiple data-attin="${esc(slot)}" data-max="${max}" data-kind="${kind}"${ok ? "" : " disabled"}></label>` : "";
+  return `<div class="att" data-att="${esc(slot)}" data-max="${max}" data-kind="${kind}">${items}${add}<span class="att-msg"></span></div>`;
+}
+function attRedraw(slot, msg){
+  const el = document.querySelector(`.att[data-att="${CSS.escape(slot)}"]`); if(!el) return;
+  el.outerHTML = attHtml(slot, +el.dataset.max, el.dataset.kind);
+  if(msg){ const m = document.querySelector(`.att[data-att="${CSS.escape(slot)}"] .att-msg`); if(m){ m.textContent = msg; setTimeout(() => { if(m.isConnected) m.textContent = ""; }, 6000); } }
+}
+document.addEventListener("change", async e => {
+  const inp = e.target; if(!inp.dataset || !inp.dataset.attin) return;
+  const slot = inp.dataset.attin, max = +inp.dataset.max, kind = inp.dataset.kind;
+  const files = [...inp.files].slice(0, Math.max(0, max - attList(slot).length));
+  inp.value = "";
+  let err = "";
+  for(const f of files){                                       // 1枚ずつ順番に送る(サーバーの「3秒に1枚」に合わせて間をあける)
+    const item = { busy:true }; attList(slot).push(item); attRedraw(slot);
+    try { item.url = await uploadImage(f, kind); }
+    catch(x){ err = x.message; attList(slot).splice(attList(slot).indexOf(item), 1); }
+    item.busy = false; attRedraw(slot, err);
+    if(err) break;
+  }
+});
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("[data-attrm]"); if(!b) return;
+  const slot = b.dataset.attrm, list = attList(slot), x = list[+b.dataset.i]; if(!x) return;
+  list.splice(+b.dataset.i, 1);
+  // 編集中に「元からあった画像」を外したときは、保存するまでサーバーから消さない
+  if(!(slot === "e" && bdEdit && (bdEdit.origImgs || []).includes(x.url))) deleteImage(x.url);
+  attRedraw(slot);
+});
+/* 投稿などに付いた画像の表示と、押したときの拡大表示 */
+function imgsHtml(list){
+  const a = (list || []).filter(isOurImg); if(!a.length) return "";
+  return `<div class="imgs">${a.map(u => `<button type="button" class="imgt" data-lb="${esc(u)}" aria-label="画像を拡大"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join("")}</div>`;
+}
+function openLightbox(u){
+  let lb = document.getElementById("lb");
+  if(!lb){ lb = document.createElement("div"); lb.id = "lb"; lb.className = "lb"; lb.setAttribute("role", "dialog"); lb.setAttribute("aria-label", "画像の拡大表示"); document.body.appendChild(lb); }
+  lb.innerHTML = `<img src="${esc(u)}" alt=""><button class="btn close" id="lb-close" aria-label="閉じる">✕</button>`;
+  lb.hidden = false; document.documentElement.classList.add("modal-open");
+}
+function closeLightbox(){
+  const lb = document.getElementById("lb"); if(!lb || lb.hidden) return;
+  lb.hidden = true;
+  if(!document.querySelector(".overlay.open")) document.documentElement.classList.remove("modal-open");
+}
+document.addEventListener("click", e => {
+  const t = e.target; if(!t.closest) return;
+  const th = t.closest("[data-lb]");
+  if(th){ e.stopPropagation(); openLightbox(th.dataset.lb); return; }
+  if(t.closest("#lb")) closeLightbox();
+}, true);
+document.addEventListener("keydown", e => { if(e.key === "Escape") closeLightbox(); });
+
 /* ===== リアクション =====
    保存先: reactions/<投稿ID>_<ユーザーID>_<絵文字の16進コード> = { post, e, uid, name, createdAt }
    1人が同じ投稿に同じ絵文字を付けられるのは1回だけ(IDが同じになるため)。外せるのは付けた本人だけ */
@@ -485,9 +608,11 @@ document.addEventListener("keydown", e => { if(e.key === "Escape") closePicker()
 window.addEventListener("resize", closePicker);
 
 async function delPost(id){
-  const blank = { deleted:true, title:"", text:"", url:"" };
+  const blank = { deleted:true, title:"", text:"", url:"", imgs:[] };
+  const old = (posts.find(y => y.id === id) || {}).imgs || [];
   if(useFs()) await fbCtx.fs.updateDoc(fbCtx.fs.doc(fbCtx.db, "posts", id), blank);
   else { const x = posts.find(y => y.id === id); if(x){ Object.assign(x, blank); persistPosts(); drawBoard(); } }
+  old.forEach(deleteImage);                                       // 投稿を消したら画像もサーバーから消す
 }
 function postMeta(p){
   const mine = p.uid && p.uid === curUid() && !p.deleted;
@@ -508,7 +633,7 @@ function bodyHtml(p){
 function editFormHtml(p){
   const e = bdEdit;
   const act = `<div class="rp-act"><button class="btn rp-send" data-bdesave="${esc(p.id)}">保存する</button><button class="btn" data-bdecancel="1">やめる</button><span id="bd-emsg"></span></div>`;
-  if(e.reply) return `<div class="bd-eform"><input data-bde="title" maxlength="80" placeholder="タイトル(任意)" autocomplete="off" value="${esc(e.title)}" class="bd-rurl"><input data-bde="url" type="url" maxlength="500" placeholder="URL(任意)" autocomplete="off" value="${esc(e.url)}" class="bd-rurl"><textarea data-bde="text" maxlength="1000" rows="3" placeholder="返信(URLだけでもOK)">${esc(e.text)}</textarea><label class="bd-rspl"><input type="checkbox" data-bde="spoiler"${e.spoiler ? " checked" : ""}> ネタバレを含む</label>${act}</div>`;
+  if(e.reply) return `<div class="bd-eform"><input data-bde="title" maxlength="80" placeholder="タイトル(任意)" autocomplete="off" value="${esc(e.title)}" class="bd-rurl"><input data-bde="url" type="url" maxlength="500" placeholder="URL(任意)" autocomplete="off" value="${esc(e.url)}" class="bd-rurl"><textarea data-bde="text" maxlength="1000" rows="3" placeholder="返信(URLだけでもOK)">${esc(e.text)}</textarea>${attHtml("e", IMG_MAX.reply, "reply")}<label class="bd-rspl"><input type="checkbox" data-bde="spoiler"${e.spoiler ? " checked" : ""}> ネタバレを含む</label>${act}</div>`;
   const cats = BD_CATS.map(c => `<option${e.cat === c ? " selected" : ""}>${esc(c)}</option>`).join("");
   const chips = [0, ...D.map(d => d.ho), BD_OTHER].map(n => {
     const d = D.find(x => x.ho === n), on = n === 0 ? !e.hos.length : e.hos.includes(n);
@@ -530,6 +655,7 @@ function editFormHtml(p){
       <label>URL(任意)<input data-bde="url" type="url" maxlength="500" autocomplete="off" placeholder="https://" value="${esc(e.url)}"></label>
     </div>
     <textarea data-bde="text" class="bd-text" maxlength="1000" rows="3" placeholder="ひとこと・本文(任意)">${esc(e.text)}</textarea>
+    ${attHtml("e", IMG_MAX.post, "board")}
     ${act}</div>`;
 }
 /* URLはタイトルと分けて、リンクのボタンとして出す(返信にも付けられる) */
@@ -557,7 +683,8 @@ function threadHtml({ r, rs }){
     <div class="bd-title">${esc(r.title)}</div>
     ${linkHtml(r.url)}
     ${(r.hos || []).length ? `<div class="bd-tags">${r.hos.map(hoTag).join("")}</div>` : ""}
-    ${bodyHtml(r)}`;
+    ${bodyHtml(r)}
+    ${imgsHtml(r.imgs)}`;
   const many = rs.length > REP_SHOW && !bdRepOpen.has(r.id) && !state.bdQ && !rs.some(x => x.id === state.editId);
   const shown = many ? (REP_SHOW ? rs.slice(-REP_SHOW) : []) : rs;   // しまっているときは新しい方の REP_SHOW 件だけ
   const more = rs.length > REP_SHOW ? (many
@@ -567,7 +694,7 @@ function threadHtml({ r, rs }){
     if(state.editId === x.id) return editFormHtml(x);
     const ttl = x.title ? `<div class="bd-rtitle">${esc(x.title)}</div>` : "";
     if(x.spoiler && !bdShow.has(x.id)) return ttl + `<button class="btn bd-reveal" data-bdshow="${esc(x.id)}">ネタバレを含む返信です。押すと表示します</button>`;
-    return ttl + linkHtml(x.url) + bodyHtml(x);
+    return ttl + linkHtml(x.url) + bodyHtml(x) + imgsHtml(x.imgs);
   };
   const repTag = x => x.spoiler ? `<span class="bd-splb">ネタバレ注意</span>${bdShow.has(x.id) && state.editId !== x.id ? `<button class="lnk bd-rehide" data-bdhide="${esc(x.id)}">▴ 隠す</button>` : ""}` : "";
   const repRx = x => (state.editId === x.id || (x.spoiler && !bdShow.has(x.id))) ? "" : `<div class="bd-foot">${rxHtml(x)}</div>`;
@@ -576,7 +703,8 @@ function threadHtml({ r, rs }){
       <input data-bdr="${esc(r.id)}" data-f="name" maxlength="20" placeholder="お名前(任意)" autocomplete="off" value="${esc(dr.name ?? getName())}">
       <input data-bdr="${esc(r.id)}" data-f="title" maxlength="80" placeholder="タイトル(任意・ネタバレを伏せたときも表示されます)" autocomplete="off" value="${esc(dr.title || "")}" class="bd-rurl">
       <input data-bdr="${esc(r.id)}" data-f="url" type="url" maxlength="500" placeholder="URL(任意)" autocomplete="off" value="${esc(dr.url || "")}" class="bd-rurl">
-      <textarea data-bdr="${esc(r.id)}" data-f="text" maxlength="1000" rows="2" placeholder="返信を書く(URLだけでもOK)">${esc(dr.text || "")}</textarea>
+      <textarea data-bdr="${esc(r.id)}" data-f="text" maxlength="1000" rows="2" placeholder="返信を書く(URLや画像だけでもOK)">${esc(dr.text || "")}</textarea>
+      ${attHtml("r:" + r.id, IMG_MAX.reply, "reply")}
       <label class="bd-rspl"><input type="checkbox" data-bdr="${esc(r.id)}" data-f="spoiler"${dr.spoiler ? " checked" : ""}> ネタバレを含む</label>
       <div class="rp-act"><button class="btn rp-send" data-bdsend="${esc(r.id)}">返信する</button><button class="btn" data-bdreply="">閉じる</button><span class="bd-rmsg" id="bd-rmsg"></span></div>
     </div>` : "";
@@ -645,6 +773,7 @@ function boardHtml(){
       <label>URL(任意)<input id="bd-url" type="url" maxlength="500" autocomplete="off" placeholder="https://"></label>
     </div>
     <textarea id="bd-text" class="bd-text" maxlength="1000" rows="3" placeholder="ひとこと・本文(任意)"></textarea>
+    ${attHtml("new", IMG_MAX.post, "board")}
     <div class="rp-act"><button class="btn rp-send" id="bd-send">投稿</button><span id="bd-msg" role="status"></span>${liveStatusHtml()}</div>
     </div>
     <div class="rp-err" id="bd-err" hidden></div>
@@ -677,12 +806,14 @@ document.addEventListener("click", async e => {
   const eb = t.closest("[data-bdedit]");
   if(eb){
     const p = posts.find(x => x.id === eb.dataset.bdedit); if(!p) return;
-    bdEdit = { id:p.id, reply:!!p.parent, cat:p.cat, title:p.title, url:p.url, text:p.text, hos:[...(p.hos || [])], spoiler:!!p.spoiler };
+    if(bdEdit) cancelEditImgs();
+    bdEdit = { id:p.id, reply:!!p.parent, cat:p.cat, title:p.title, url:p.url, text:p.text, hos:[...(p.hos || [])], spoiler:!!p.spoiler, origImgs:[...(p.imgs || [])] };
+    att.e = (p.imgs || []).map(url => ({ url }));
     state.editId = p.id; drawBoard();
     const f = document.querySelector(p.parent ? '[data-bde="text"]' : '[data-bde="title"]'); if(f) f.focus();
     return;
   }
-  if(t.closest("[data-bdecancel]")){ bdEdit = null; state.editId = null; drawBoard(); return; }
+  if(t.closest("[data-bdecancel]")){ cancelEditImgs(); bdEdit = null; state.editId = null; drawBoard(); return; }
   if(t.closest("[data-bdehotg]") && bdEdit){
     bdEdit.hoOpen = !bdEdit.hoOpen;
     const b = t.closest("[data-bdehotg]"), g = b.closest(".bd-hobox").querySelector(".bd-hogrid");
@@ -704,16 +835,21 @@ document.addEventListener("click", async e => {
     if(ed.reply){
       const rawUrl = (ed.url || "").trim(), url = rawUrl ? safeUrl(rawUrl) : "";
       if(rawUrl && !url){ say("bd-emsg", "URLは https:// から始まる形で入れてください", true); return; }
-      if(!text && !url){ say("bd-emsg", "返信かURLを入力してください", true); return; }
-      patch = { title:(ed.title || "").trim().slice(0, 80), text:text.slice(0, 1000), url, spoiler:!!ed.spoiler };
+      if(!text && !url && !attUrls("e").length){ say("bd-emsg", "返信・URL・画像のどれかを入れてください", true); return; }
+      patch = { title:(ed.title || "").trim().slice(0, 80), text:text.slice(0, 1000), url, spoiler:!!ed.spoiler, imgs:attUrls("e") };
     } else {
       const title = (ed.title || "").trim(), rawUrl = (ed.url || "").trim(), url = rawUrl ? safeUrl(rawUrl) : "";
       if(!title){ say("bd-emsg", "タイトルを入力してください", true); return; }
       if(rawUrl && !url){ say("bd-emsg", "URLは https:// から始まる形で入れてください", true); return; }
-      patch = { cat:ed.cat, title:title.slice(0, 80), url, text:text.slice(0, 1000), hos:[...ed.hos], spoiler:!!ed.spoiler };
+      patch = { cat:ed.cat, title:title.slice(0, 80), url, text:text.slice(0, 1000), hos:[...ed.hos], spoiler:!!ed.spoiler, imgs:attUrls("e") };
     }
+    if(attBusy("e")){ say("bd-emsg", "画像のアップロードが終わるまでお待ちください", true); return; }
     es.disabled = true;
-    try { await editPost(ed.id, patch); bdEdit = null; state.editId = null; drawBoard(); }
+    try {
+      await editPost(ed.id, patch);
+      (ed.origImgs || []).filter(u => !patch.imgs.includes(u)).forEach(deleteImage);   // 外した画像は保存後にサーバーから消す
+      att.e = []; bdEdit = null; state.editId = null; drawBoard();
+    }
     catch(err){ es.disabled = false; say("bd-emsg", "保存に失敗しました", true); }
     return;
   }
@@ -758,13 +894,15 @@ document.addEventListener("click", async e => {
     const title = v("bd-title"), rawUrl = v("bd-url"), url = rawUrl ? safeUrl(rawUrl) : "";
     if(!title){ say("bd-msg", "タイトルを入力してください", true); return; }
     if(rawUrl && !url){ say("bd-msg", "URLは https:// から始まる形で入れてください", true); return; }
+    if(attBusy("new")){ say("bd-msg", "画像のアップロードが終わるまでお待ちください", true); return; }
     const name = v("bd-name").slice(0, 20);
     btn.disabled = true;
     try {
-      await addPost({ parent:null, cat:v("bd-cat"), title:title.slice(0, 80), url, text:v("bd-text").slice(0, 1000), name, hos:[...state.bdHos], spoiler:document.getElementById("bd-spoiler").checked });
+      await addPost({ parent:null, cat:v("bd-cat"), title:title.slice(0, 80), url, text:v("bd-text").slice(0, 1000), name, hos:[...state.bdHos], spoiler:document.getElementById("bd-spoiler").checked, imgs:attUrls("new") });
       setName(name);
       state.bdHos = []; syncHoSel();
       ["bd-title", "bd-url", "bd-text"].forEach(id => { document.getElementById(id).value = ""; });
+      att.new = []; attRedraw("new");
       document.getElementById("bd-spoiler").checked = false;
       say("bd-msg", "投稿しました", false);
     } catch(err){ say("bd-msg", "投稿に失敗しました。時間をおいてもう一度試してください", true); }
@@ -778,11 +916,13 @@ document.addEventListener("click", async e => {
     const text = (dr.text || "").trim(), name = (dr.name ?? getName()).trim().slice(0, 20);
     const rawUrl = (dr.url || "").trim(), url = rawUrl ? safeUrl(rawUrl) : "";
     if(rawUrl && !url){ say("bd-rmsg", "URLは https:// から始まる形で入れてください", true); return; }
-    if(!text && !url){ say("bd-rmsg", "返信かURLを入力してください", true); return; }
+    const rimgs = attUrls("r:" + id);
+    if(attBusy("r:" + id)){ say("bd-rmsg", "画像のアップロードが終わるまでお待ちください", true); return; }
+    if(!text && !url && !rimgs.length){ say("bd-rmsg", "返信・URL・画像のどれかを入れてください", true); return; }
     sd.disabled = true;
     try {
-      await addPost({ parent:id, cat:"", title:(dr.title || "").trim().slice(0, 80), url, text:text.slice(0, 1000), name, hos:[], spoiler:!!dr.spoiler });
-      setName(name); delete bdDrafts[id]; state.replyTo = null; bdRepOpen.add(id); drawBoard();
+      await addPost({ parent:id, cat:"", title:(dr.title || "").trim().slice(0, 80), url, text:text.slice(0, 1000), name, hos:[], spoiler:!!dr.spoiler, imgs:rimgs });
+      setName(name); delete bdDrafts[id]; att["r:" + id] = []; state.replyTo = null; bdRepOpen.add(id); drawBoard();
     } catch(err){ sd.disabled = false; say("bd-rmsg", "送信に失敗しました", true); }
     return;
   }
