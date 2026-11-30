@@ -104,6 +104,12 @@ async function initFirebase(){
         return { id:q.id, ho:x.ho | 0, cat:x.cat || "", text:x.text || "", name:x.name || "", done:!!x.done, at:ms(x.createdAt) ?? Date.now(), doneAt:ms(x.doneAt) }; });
       drawReports();
     }, () => { rpError = true; drawReports(); });
+    fs.onSnapshot(fs.collection(db, "reactions"), snap => {
+      reactions = snap.docs.map(q => { const x = q.data({ serverTimestamps:"estimate" });
+        return { id:q.id, post:x.post || "", e:x.e || "", uid:x.uid || "", name:x.name || "", at:(x.createdAt && x.createdAt.toMillis) ? x.createdAt.toMillis() : Date.now() }; })
+        .filter(x => x.post && /^[0-9a-f]{1,6}(-[0-9a-f]{1,6}){0,9}$/.test(x.e));
+      drawBoard();
+    }, () => {});
     fs.onSnapshot(fs.collection(db, "posts"), snap => {
       bdError = false;
       const ms = t => (t && t.toMillis) ? t.toMillis() : null;
@@ -284,6 +290,89 @@ async function editPost(id, patch){
   else { const x = posts.find(y => y.id === id); if(x){ Object.assign(x, patch, { editedAt:Date.now() }); persistPosts(); drawBoard(); } }
 }
 let bdEdit = null;   // 編集中の下書き { id, reply, cat, title, url, text, hos }
+/* ===== リアクション =====
+   保存先: reactions/<投稿ID>_<ユーザーID>_<絵文字の16進コード> = { post, e, uid, name, createdAt }
+   1人が同じ投稿に同じ絵文字を付けられるのは1回だけ(IDが同じになるため)。外せるのは付けた本人だけ */
+const RX_KEY = "roado-reactions-v1";
+let reactions = [];
+try { reactions = JSON.parse(localStorage.getItem(RX_KEY) || "[]"); } catch(e){}
+const persistRx = () => { try { localStorage.setItem(RX_KEY, JSON.stringify(reactions)); } catch(e){} };
+const emoHex = e => [...e].map(c => c.codePointAt(0).toString(16)).join("-");
+const hexEmo = h => { try { return String.fromCodePoint(...h.split("-").map(x => parseInt(x, 16))); } catch(e){ return ""; } };
+const rxId = (post, uid, e) => post + "_" + uid + "_" + e;
+async function toggleReaction(post, e){
+  const uid = curUid();
+  if(!uid) throw new Error("noauth");
+  const id = rxId(post, uid, e), mine = reactions.find(x => x.id === id);
+  if(useFs()){
+    const ref = fbCtx.fs.doc(fbCtx.db, "reactions", id);
+    if(mine) await fbCtx.fs.deleteDoc(ref);
+    else await fbCtx.fs.setDoc(ref, { post, e, uid, name:getName().slice(0, 20), createdAt:fbCtx.fs.serverTimestamp() });
+  } else {
+    if(mine) reactions = reactions.filter(x => x.id !== id);
+    else reactions.push({ id, post, e, uid, name:getName().slice(0, 20), at:Date.now() });
+    persistRx(); drawBoard();
+  }
+}
+function rxHtml(p){
+  const list = reactions.filter(x => x.post === p.id), groups = new Map();
+  list.sort((a, b) => (a.at || 0) - (b.at || 0)).forEach(x => { if(!groups.has(x.e)) groups.set(x.e, []); groups.get(x.e).push(x); });
+  const uid = curUid();
+  const chips = [...groups].map(([e, xs]) => {
+    const mine = xs.some(x => x.uid === uid);
+    const who = xs.map(x => x.name || "名無し").join("、");
+    return `<button class="rx${mine ? " mine" : ""}" data-rx="${esc(p.id)}" data-e="${esc(e)}" title="${esc(who)}" aria-pressed="${mine}"><span class="rx-e">${esc(hexEmo(e))}</span><b>${xs.length}</b></button>`;
+  }).join("");
+  return `<div class="rxs">${chips}<button class="rx rx-add" data-rxadd="${esc(p.id)}" title="リアクションを付ける" aria-label="リアクションを付ける">+</button></div>`;
+}
+/* 絵文字を選ぶ小窓(ページに1つだけ置き、押したボタンの近くに出す) */
+let rxFor = null, rxTab = 0;
+function openPicker(btn, post){
+  let pk = document.getElementById("rx-pick");
+  if(!pk){ pk = document.createElement("div"); pk.id = "rx-pick"; pk.className = "rx-pick"; pk.setAttribute("role", "dialog"); pk.setAttribute("aria-label", "リアクションを選ぶ"); document.body.appendChild(pk); }
+  rxFor = post;
+  const tabs = RX_EMOJI.map((c, i) => `<button class="rx-tab${i === rxTab ? " on" : ""}" data-rxtab="${i}" title="${esc(c.n)}">${esc(c.n)}</button>`).join("");
+  const cur = RX_EMOJI[rxTab] || RX_EMOJI[0];
+  const grid = [...cur.e].length ? cur.e.trim().split(/\s+/).map(e => `<button class="rx-pe" data-rxpick="${esc(emoHex(e))}">${esc(e)}</button>`).join("") : "";
+  pk.innerHTML = `<div class="rx-tabs">${tabs}</div><div class="rx-grid">${grid}</div>`;
+  pk.hidden = false;
+  const r = btn.getBoundingClientRect(), w = Math.min(320, innerWidth - 16);
+  pk.style.width = w + "px";
+  const left = Math.max(8, Math.min(r.left + scrollX, scrollX + innerWidth - w - 8));
+  pk.style.left = left + "px";
+  const h = pk.offsetHeight, below = r.bottom + 6 + h <= innerHeight;
+  pk.style.top = (below ? r.bottom + scrollY + 6 : r.top + scrollY - h - 6) + "px";
+}
+function closePicker(){ const pk = document.getElementById("rx-pick"); if(pk) pk.hidden = true; rxFor = null; }
+async function rxClick(post, e){
+  try { await toggleReaction(post, e); }
+  catch(err){
+    alertBoard(err.message === "noauth" ? "リアクションの準備ができていません。少し待ってからもう一度試してください" : "リアクションに失敗しました");
+  }
+}
+function alertBoard(msg){
+  const er = document.getElementById("bd-err"); if(!er) return;
+  er.textContent = msg; er.hidden = false;
+  setTimeout(() => { er.hidden = true; }, 5000);
+}
+document.addEventListener("click", e => {
+  const t = e.target; if(!t.closest) return;
+  const add = t.closest("[data-rxadd]");
+  if(add){
+    if(rxFor === add.dataset.rxadd && !document.getElementById("rx-pick").hidden){ closePicker(); return; }
+    openPicker(add, add.dataset.rxadd); return;
+  }
+  const tab = t.closest("[data-rxtab]");
+  if(tab){ rxTab = +tab.dataset.rxtab; const btn = document.querySelector(`[data-rxadd="${CSS.escape(rxFor)}"]`); if(btn) openPicker(btn, rxFor); return; }
+  const pe = t.closest("[data-rxpick]");
+  if(pe){ const post = rxFor; closePicker(); if(post) rxClick(post, pe.dataset.rxpick); return; }
+  const chip = t.closest("[data-rx]");
+  if(chip){ rxClick(chip.dataset.rx, chip.dataset.e); return; }
+  if(!t.closest("#rx-pick")) closePicker();
+});
+document.addEventListener("keydown", e => { if(e.key === "Escape") closePicker(); });
+window.addEventListener("resize", closePicker);
+
 async function delPost(id){
   const blank = { deleted:true, title:"", text:"", url:"" };
   if(useFs()) await fbCtx.fs.updateDoc(fbCtx.fs.doc(fbCtx.db, "posts", id), blank);
@@ -370,7 +459,8 @@ function threadHtml({ r, rs }){
     return ttl + linkHtml(x.url) + bodyHtml(x);
   };
   const repTag = x => x.spoiler ? `<span class="bd-splb">ネタバレ注意</span>${bdShow.has(x.id) && state.editId !== x.id ? `<button class="lnk bd-rehide" data-bdhide="${esc(x.id)}">▴ 隠す</button>` : ""}` : "";
-  const reps = shown.map(x => `<div class="bd-rep"><div class="rp-head">${repTag(x)}${postMeta(x)}</div>${repBody(x)}</div>`).join("");
+  const repRx = x => (state.editId === x.id || (x.spoiler && !bdShow.has(x.id))) ? "" : `<div class="bd-foot">${rxHtml(x)}</div>`;
+  const reps = shown.map(x => `<div class="bd-rep"><div class="rp-head">${repTag(x)}${postMeta(x)}</div>${repBody(x)}${repRx(x)}</div>`).join("");
   const form = open ? `<div class="bd-rform">
       <input data-bdr="${esc(r.id)}" data-f="name" maxlength="20" placeholder="お名前(任意)" autocomplete="off" value="${esc(dr.name ?? getName())}">
       <input data-bdr="${esc(r.id)}" data-f="title" maxlength="80" placeholder="タイトル(任意・ネタバレを伏せたときも表示されます)" autocomplete="off" value="${esc(dr.title || "")}" class="bd-rurl">
@@ -378,9 +468,10 @@ function threadHtml({ r, rs }){
       <textarea data-bdr="${esc(r.id)}" data-f="text" maxlength="1000" rows="2" placeholder="返信を書く(URLだけでもOK)">${esc(dr.text || "")}</textarea>
       <label class="bd-rspl"><input type="checkbox" data-bdr="${esc(r.id)}" data-f="spoiler"${dr.spoiler ? " checked" : ""}> ネタバレを含む</label>
       <div class="rp-act"><button class="btn rp-send" data-bdsend="${esc(r.id)}">返信する</button><button class="btn" data-bdreply="">閉じる</button><span class="bd-rmsg" id="bd-rmsg"></span></div>
-    </div>` : ((r.deleted || state.editId === r.id) ? "" : `<button class="btn bd-rbtn" data-bdreply="${esc(r.id)}">返信する</button>`);
+    </div>` : "";
+  const foot = (r.deleted || state.editId === r.id) ? "" : `<div class="bd-foot">${rxHtml(r)}${open ? "" : `<button class="btn bd-rbtn" data-bdreply="${esc(r.id)}">返信する</button>`}</div>`;
   const repHead = rs.length ? `<div class="bd-rcount">返信 ${rs.length}件 ${more}</div>` : "";
-  return `<article class="rp bd${state.editId === r.id ? " bd-isedit" : ""}">${head}${rs.length ? `<div class="bd-reps">${repHead}${reps}</div>` : ""}${form}</article>`;
+  return `<article class="rp bd${state.editId === r.id ? " bd-isedit" : ""}">${head}${foot}${rs.length ? `<div class="bd-reps">${repHead}${reps}</div>` : ""}${form}</article>`;
 }
 function drawBoard(){
   const box = document.getElementById("bd-list"); if(!box) return;

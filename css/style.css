@@ -518,3 +518,23 @@ footer{color:var(--muted); font-size:12px; text-align:center; padding:0 0 40px}
   .controls,.close,.nav{display:none!important}
   body{background:#fff; color:#000}
 }
+
+/* リアクション */
+.bd-foot{display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-top:8px}
+.bd-foot .bd-rbtn{margin-top:0; margin-left:auto}
+.bd-rep .bd-foot{margin-top:4px}
+.rxs{display:flex; flex-wrap:wrap; gap:5px; align-items:center}
+.rx{display:inline-flex; align-items:center; gap:4px; height:26px; padding:0 9px; border:1px solid var(--line); border-radius:99px; background:#fff; color:var(--text); font:inherit; font-size:12px; cursor:pointer; line-height:1}
+.rx:hover{border-color:var(--accent)}
+.rx .rx-e{font-size:15px; line-height:1}
+.rx b{font-weight:700; font-variant-numeric:tabular-nums; color:var(--muted)}
+.rx.mine{background:#e4f4fa; border-color:var(--accent)}
+.rx.mine b{color:#0f6f9c}
+.rx-add{width:26px; padding:0; justify-content:center; font-size:16px; color:var(--muted); background:var(--panel2)}
+.rx-pick{position:absolute; z-index:60; box-sizing:border-box; background:var(--panel); border:1px solid var(--line); border-radius:14px; box-shadow:0 10px 30px rgba(10,55,75,.2); padding:8px}
+.rx-tabs{display:flex; gap:4px; overflow-x:auto; padding-bottom:6px; border-bottom:1px solid var(--line); margin-bottom:6px; scrollbar-width:thin}
+.rx-tab{flex:none; font:inherit; font-size:11px; color:var(--muted); background:none; border:1px solid transparent; border-radius:99px; padding:3px 9px; cursor:pointer; white-space:nowrap}
+.rx-tab.on{color:var(--text); background:var(--panel2); border-color:var(--line); font-weight:700}
+.rx-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(36px,1fr)); gap:2px; max-height:210px; overflow-y:auto}
+.rx-pe{height:36px; font-size:21px; line-height:1; background:none; border:0; border-radius:8px; cursor:pointer; padding:0}
+.rx-pe:hover{background:var(--panel2)}
