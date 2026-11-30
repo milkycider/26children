@@ -345,10 +345,10 @@ async function toggleReaction(post, e){
   if(useFs()){
     const ref = fbCtx.fs.doc(fbCtx.db, "reactions", id);
     if(mine) await fbCtx.fs.deleteDoc(ref);
-    else await fbCtx.fs.setDoc(ref, { post, e, uid, name:getName().slice(0, 20), createdAt:fbCtx.fs.serverTimestamp() });
+    else { pushRecent(e); await fbCtx.fs.setDoc(ref, { post, e, uid, name:getName().slice(0, 20), createdAt:fbCtx.fs.serverTimestamp() }); }
   } else {
     if(mine) reactions = reactions.filter(x => x.id !== id);
-    else reactions.push({ id, post, e, uid, name:getName().slice(0, 20), at:Date.now() });
+    else { pushRecent(e); reactions.push({ id, post, e, uid, name:getName().slice(0, 20), at:Date.now() }); }
     persistRx(); drawBoard();
   }
 }
@@ -364,39 +364,94 @@ function rxHtml(p){
   return `<div class="rxs">${chips}<button class="rx rx-add" data-rxadd="${esc(p.id)}" title="リアクションを付ける" aria-label="リアクションを付ける">+</button></div>`;
 }
 /* 絵文字を選ぶ小窓(ページに1つだけ置き、押したボタンの近くに出す) */
-let rxFor = null, rxTab = 0, rxNote = "";
+let rxFor = null, rxTab = 1, rxNote = "", rxQ = "", rxAnchor = null;
 const RX_MAX = 12;                                       // 1つの投稿に付けられる絵文字の種類の上限
+const RX_RECENT_KEY = "roado-rx-recent";
 const rxTypes = post => new Set(reactions.filter(x => x.post === post).map(x => x.e));
-/* 小窓の中身を作り直す(開いたまま何個でも選べる。自分が付けた絵文字には色が付く) */
-function refreshPicker(){
-  const pk = document.getElementById("rx-pick"); if(!pk || pk.hidden || !rxFor) return;
+/* 絵文字の全一覧(js/emoji.js)は、小窓を初めて開いたときに読み込む */
+let rxAll = null, rxLoading = null;
+const kana = t => t.normalize("NFKC").toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+function loadEmoji(){
+  if(rxAll) return Promise.resolve(rxAll);
+  if(rxLoading) return rxLoading;
+  rxLoading = new Promise(res => {
+    const sc = document.createElement("script"); sc.src = "js/emoji.js";
+    sc.onload = () => {
+      rxAll = (window.RX_ALL || []).map(g => ({ n:g.n, list:g.l.split("\n").map(line => { const i = line.indexOf("|"); return { e:line.slice(0, i), k:kana(line.slice(i + 1)) }; }) }));
+      res(rxAll);
+    };
+    sc.onerror = () => { rxAll = []; res(rxAll); };
+    document.head.appendChild(sc);
+  });
+  return rxLoading;
+}
+const rxRecent = () => { try { const a = JSON.parse(localStorage.getItem(RX_RECENT_KEY) || "[]"); return Array.isArray(a) ? a.filter(h => typeof h === "string") : []; } catch(e){ return []; } };
+function pushRecent(h){ const a = [h, ...rxRecent().filter(x => x !== h)].slice(0, 32); try { localStorage.setItem(RX_RECENT_KEY, JSON.stringify(a)); } catch(e){} }
+/* タブ: 0=最近使った 1=よく使う(content.js の RX_EMOJI) 2〜=全一覧のカテゴリ */
+function rxTabs(){
+  const fav = (RX_EMOJI || []).map(c => ({ n:c.n, list:c.e.trim().split(/\s+/).filter(Boolean).map(e => ({ e })) }));
+  return [{ n:"最近", list:rxRecent().map(h => ({ e:hexEmo(h) })) }, ...fav, ...(rxAll || [])];
+}
+function rxGridHtml(){
+  if(!rxFor) return "";
   const uid = curUid(), types = rxTypes(rxFor), full = types.size >= RX_MAX;
   const mine = new Set(reactions.filter(x => x.post === rxFor && x.uid === uid).map(x => x.e));
-  const tabs = RX_EMOJI.map((c, i) => `<button class="rx-tab${i === rxTab ? " on" : ""}" data-rxtab="${i}" title="${esc(c.n)}">${esc(c.n)}</button>`).join("");
-  const cur = RX_EMOJI[rxTab] || RX_EMOJI[0];
-  const grid = cur.e.trim().split(/\s+/).filter(Boolean).map(e => {
-    const h = emoHex(e), on = mine.has(h), off = full && !types.has(h);
-    return `<button class="rx-pe${on ? " on" : ""}${off ? " off" : ""}" data-rxpick="${esc(h)}" aria-pressed="${on}"${off ? ' title="この投稿の絵文字は12種類までです"' : ""}>${esc(e)}</button>`;
+  let list;
+  if(rxQ){
+    if(!rxAll) return '<div class="rx-empty">読み込み中…</div>';
+    const q = kana(rxQ), seen = new Set(); list = [];
+    rxAll.forEach(g => g.list.forEach(x => { if(x.k.includes(q) && !seen.has(x.e)){ seen.add(x.e); list.push(x); } }));
+    list = list.slice(0, 300);
+  } else {
+    const tabs = rxTabs(), t = tabs[rxTab] || tabs[1];
+    if(rxTab >= tabs.length - (rxAll ? rxAll.length : 0) && !rxAll) return '<div class="rx-empty">読み込み中…</div>';
+    list = t.list;
+  }
+  if(!list.length) return `<div class="rx-empty">${rxQ ? "見つかりませんでした" : rxTab === 0 ? "まだありません" : ""}</div>`;
+  return list.map(x => {
+    const h = emoHex(x.e), on = mine.has(h), off = full && !types.has(h);
+    return `<button class="rx-pe${on ? " on" : ""}${off ? " off" : ""}" data-rxpick="${esc(h)}" aria-pressed="${on}" title="${off ? "この投稿の絵文字は12種類までです" : ""}">${esc(x.e)}</button>`;
   }).join("");
-  const sc = pk.querySelector(".rx-grid") ? pk.querySelector(".rx-grid").scrollTop : 0;
-  pk.innerHTML = `<div class="rx-tabs">${tabs}</div><div class="rx-grid">${grid}</div>`
-    + `<div class="rx-info"><span>${rxNote ? esc(rxNote) : `${types.size}/${RX_MAX}種類`}</span><button class="lnk" data-rxclose="1">閉じる</button></div>`;
-  pk.querySelector(".rx-grid").scrollTop = sc;
+}
+/* 小窓の中身を更新(検索欄は作り直さないので、入力中でも消えない) */
+function refreshPicker(keepScroll = true){
+  const pk = document.getElementById("rx-pick"); if(!pk || pk.hidden || !rxFor) return;
+  const tabs = rxTabs();
+  pk.querySelector(".rx-tabs").innerHTML = tabs.map((c, i) => `<button class="rx-tab${!rxQ && i === rxTab ? " on" : ""}" data-rxtab="${i}">${esc(c.n)}</button>`).join("");
+  const g = pk.querySelector(".rx-grid"), sc = keepScroll ? g.scrollTop : 0;
+  g.innerHTML = rxGridHtml(); g.scrollTop = sc;
+  const types = rxTypes(rxFor);
+  pk.querySelector(".rx-info span").textContent = rxNote || `${types.size}/${RX_MAX}種類`;
+  placePicker();
 }
 function openPicker(btn, post){
   let pk = document.getElementById("rx-pick");
-  if(!pk){ pk = document.createElement("div"); pk.id = "rx-pick"; pk.className = "rx-pick"; pk.setAttribute("role", "dialog"); pk.setAttribute("aria-label", "リアクションを選ぶ"); document.body.appendChild(pk); }
-  if(rxFor !== post) rxNote = "";
-  rxFor = post; pk.hidden = false;
-  refreshPicker();
-  const r = btn.getBoundingClientRect(), w = Math.min(320, innerWidth - 16);
-  pk.style.width = w + "px";
-  const left = Math.max(8, Math.min(r.left + scrollX, scrollX + innerWidth - w - 8));
-  pk.style.left = left + "px";
-  const h = pk.offsetHeight, below = r.bottom + 6 + h <= innerHeight;
-  pk.style.top = (below ? r.bottom + scrollY + 6 : r.top + scrollY - h - 6) + "px";
+  if(!pk){
+    pk = document.createElement("div"); pk.id = "rx-pick"; pk.className = "rx-pick"; pk.setAttribute("role", "dialog"); pk.setAttribute("aria-label", "リアクションを選ぶ");
+    pk.innerHTML = `<input class="rx-q" id="rx-q" type="search" placeholder="絵文字を検索(例: キス、猫、ハート)" autocomplete="off" aria-label="絵文字を検索">
+      <div class="rx-tabs"></div><div class="rx-grid"></div>
+      <div class="rx-info"><span></span><button class="lnk" data-rxclose="1">閉じる</button></div>`;
+    document.body.appendChild(pk);
+  }
+  if(rxFor !== post){ rxNote = ""; }
+  rxFor = post; rxAnchor = btn; pk.hidden = false;
+  refreshPicker(false);
+  loadEmoji().then(() => refreshPicker());
 }
-function closePicker(){ const pk = document.getElementById("rx-pick"); if(pk) pk.hidden = true; rxFor = null; rxNote = ""; }
+/* 押したボタンの近くに置く(画面からはみ出さないように) */
+function placePicker(){
+  const pk = document.getElementById("rx-pick"), btn = rxAnchor && rxAnchor.isConnected ? rxAnchor : document.querySelector(`[data-rxadd="${CSS.escape(rxFor || "")}"]`);
+  if(!pk || pk.hidden || !btn) return;
+  const r = btn.getBoundingClientRect(), w = Math.min(340, innerWidth - 16);
+  pk.style.width = w + "px";
+  pk.style.left = Math.max(8, Math.min(r.left + scrollX, scrollX + innerWidth - w - 8)) + "px";
+  const h = pk.offsetHeight, below = r.bottom + 6 + h <= innerHeight, above = r.top - 6 - h >= 0;
+  let top = below ? r.bottom + 6 : above ? r.top - h - 6 : innerHeight - h - 8;   // 上にも下にも入らないときは画面の下端に合わせる
+  top = Math.max(8, Math.min(top, innerHeight - h - 8));
+  pk.style.top = (top + scrollY) + "px";
+}
+document.addEventListener("input", e => { if(e.target.id === "rx-q"){ rxQ = e.target.value.trim(); refreshPicker(false); } });
+function closePicker(){ const pk = document.getElementById("rx-pick"); if(pk && !pk.hidden){ pk.hidden = true; const q = document.getElementById("rx-q"); if(q){ q.value = ""; } } rxFor = null; rxNote = ""; rxQ = ""; }
 async function rxClick(post, e){
   try { await toggleReaction(post, e); }
   catch(err){
@@ -418,7 +473,7 @@ document.addEventListener("click", e => {
     openPicker(add, add.dataset.rxadd); return;
   }
   const tab = t.closest("[data-rxtab]");
-  if(tab){ rxTab = +tab.dataset.rxtab; refreshPicker(); return; }
+  if(tab){ rxTab = +tab.dataset.rxtab; rxQ = ""; const q = document.getElementById("rx-q"); if(q) q.value = ""; refreshPicker(false); return; }
   if(t.closest("[data-rxclose]")){ closePicker(); return; }
   const pe = t.closest("[data-rxpick]");
   if(pe){ if(rxFor) rxClick(rxFor, pe.dataset.rxpick); return; }      // 小窓は閉じずに続けて選べる
@@ -1328,8 +1383,32 @@ function render(){
     : `<div class="grid${state.cols !== "auto" ? " fixed" : ""}"${state.cols !== "auto" ? ` style="--cols:${state.cols}"` : ""}>${current.map(cardHtml).join("")}</div>`;
   if(state.page === "height") drawHeight();
   syncHurt(true);
+  freezeTables();
   saveUi();
 }
+/* 表の固定: 見出しの2段目を1段目の下に、HO〜PC名の列を左に固定する(スマホではHOの列だけ) */
+function freezeTables(){
+  document.querySelectorAll(".tablewrap table").forEach(t => {
+    const head = t.tHead; if(!head) return;
+    const h1 = head.rows[0], h2 = head.rows[1];
+    t.querySelectorAll(".fz").forEach(c => { c.classList.remove("fz", "fz-last"); c.style.left = ""; });
+    const top2 = h1.getBoundingClientRect().height;
+    [...h1.cells].forEach(c => { c.style.top = "0px"; });
+    if(h2) [...h2.cells].forEach(c => { c.style.top = top2 + "px"; });
+    let n = 1;
+    if(innerWidth > 700){ const i = [...h1.cells].findIndex(c => c.textContent.trim().startsWith("PC名")); if(i >= 0) n = i + 1; }
+    const body = t.tBodies[0]; if(!body) return;
+    const ref = [...body.rows].find(r => !r.hidden); if(!ref) return;
+    const lefts = []; let x = 0;
+    for(let i = 0; i < n && i < ref.cells.length; i++){ lefts.push(x); x += ref.cells[i].getBoundingClientRect().width; }
+    const apply = cells => lefts.forEach((l, i) => { const c = cells[i]; if(!c) return; c.classList.add("fz"); c.style.left = l + "px"; if(i === lefts.length - 1) c.classList.add("fz-last"); });
+    apply([...h1.cells]);
+    [...body.rows].forEach(r => apply([...r.cells]));
+  });
+}
+let fzTimer;
+window.addEventListener("resize", () => { clearTimeout(fzTimer); fzTimer = setTimeout(freezeTables, 120); });
+if(document.fonts && document.fonts.ready) document.fonts.ready.then(freezeTables);
 /* 入力欄の中で押し始めたクリックは、離した場所が行の上でもモーダルを開かない(文字を選ぶドラッグ対策) */
 let downInField = false;
 document.addEventListener("pointerdown", e => { downInField = !!(e.target.closest && e.target.closest("input, textarea, select, .lvc")); }, true);
