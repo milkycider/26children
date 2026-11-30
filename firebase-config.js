@@ -1,5 +1,5 @@
 /* ロアドの児従録 ポータル用の設定ファイル
-   character_portal.html(index.html)と同じ場所に置く。HTMLを差し替えても、このファイルはそのまま使い回せる */
+   index.htmlと同じ場所に置く。HTMLを差し替えても、このファイルはそのまま使い回せる */
 
 // ① Firebaseコンソールの「マイアプリ」に出る firebaseConfig を、下の null の代わりにそのまま貼る
 //    例: const firebaseConfig = { apiKey: "...", authDomain: "...", projectId: "...", ... };
@@ -14,3 +14,7 @@ const firebaseConfig = {
 
 // ② 管理者ID(「修正済みにする」を押せる人)。必ず "" で囲む。複数なら , で区切る
 const ADMIN_UIDS = ["aXHRxtCbAhXXAXF1Xb1W8sscwch1"];
+
+// ③ 画像アップロード先(カラフルボックスに置いた roado-up フォルダのURL)。末尾は / で終える
+//    消すか "" にすると、画像の添付ボタンが使えなくなるだけで、ほかの機能はそのまま動く
+const UPLOAD_URL = "https://www.23lv.cfbx.jp/roado-up/";
