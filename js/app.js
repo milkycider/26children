@@ -551,6 +551,7 @@ function drawBoard(){
   const th = byHo.filter(t => state.bdCat === "all" || t.r.cat === state.bdCat).sort((a, b) => b.last - a.last);
   box.innerHTML = th.length ? th.map(threadHtml).join("") : `<div class="rp-empty">${all.length ? "条件に合う投稿はありません" : "まだ投稿はありません"}</div>`;
   refreshPicker();                                        // 小窓が開いていれば、付いた・外れた状態を反映
+  if(typeof saveUi === "function") saveUi();
   if(fid || fe){ const el = fid ? box.querySelector(`[data-bdr="${CSS.escape(fid)}"][data-f="${fk}"]`) : box.querySelector(`[data-bde="${fe}"]`); if(el){ el.focus(); if(sel) try { el.setSelectionRange(sel[0], sel[1]); } catch(e){} } }
   const er = document.getElementById("bd-err");
   if(er){
@@ -1001,11 +1002,7 @@ makeChips($("#g-range"), "range", [["all","すべて"],["タッチ","タッチ"]
 $("#q").addEventListener("input", e => { state.q = e.target.value.trim().normalize("NFKC").toLowerCase(); render(); });
 try{ const c = localStorage.getItem("roadCols"); if(c && [...$("#cols").options].some(o => o.value === c)) state.cols = c; }catch(e){}
 $("#cols").value = state.cols;
-$("#cols").addEventListener("change", e => {
-  state.cols = e.target.value;
-  try{ localStorage.setItem("roadCols", state.cols); }catch(err){}
-  render();
-});
+$("#cols").addEventListener("change", e => { state.cols = e.target.value; render(); });
 $("#sort").addEventListener("change", e => { state.sort = e.target.value; render(); });
 $("#g-view").querySelectorAll(".chip").forEach(b => b.addEventListener("click", () => {
   state.view = b.dataset.v;
@@ -1321,6 +1318,7 @@ function render(){
   $("#count").textContent = current.length;
   $("#total").textContent = D.length;
   const main = $("#main");
+  saveUi();
   if(state.page === "reports"){ main.innerHTML = reportsHtml(); drawReports(); return; }
   if(state.page === "board"){ main.innerHTML = boardHtml(); syncHoSel(); drawBoard(); return; }
   if(!current.length){ main.innerHTML = '<div class="empty">条件に合うキャラクターがいません</div>'; return; }
@@ -1330,6 +1328,7 @@ function render(){
     : `<div class="grid${state.cols !== "auto" ? " fixed" : ""}"${state.cols !== "auto" ? ` style="--cols:${state.cols}"` : ""}>${current.map(cardHtml).join("")}</div>`;
   if(state.page === "height") drawHeight();
   syncHurt(true);
+  saveUi();
 }
 /* 入力欄の中で押し始めたクリックは、離した場所が行の上でもモーダルを開かない(文字を選ぶドラッグ対策) */
 let downInField = false;
@@ -1509,7 +1508,36 @@ window.addEventListener("hashchange", () => {
   }
 });
 
+/* ===== 表示状態の保存(並び替え・表示/非表示・絞り込みなど。リロードしても前回のまま) =====
+   検索の文字・編集モード・開いているモーダルなどは保存しない */
+const UI_KEY = "roado-ui-v1";
+const UI_KEYS = ["view", "sex", "range", "cat", "trait", "sort", "cols", "skSort", "hSort", "hAge", "showSt", "showSk", "showIni", "showCat", "showSan", "showHm", "hurtHp", "hurtMp", "bdCat", "bdHo"];
+function saveUi(){
+  const o = {}; UI_KEYS.forEach(k => { o[k] = state[k]; });
+  try { localStorage.setItem(UI_KEY, JSON.stringify(o)); } catch(e){}
+}
+function loadUi(){
+  let o; try { o = JSON.parse(localStorage.getItem(UI_KEY) || "null"); } catch(e){ return; }
+  if(!o || typeof o !== "object") return;
+  const optOk = (sel, v) => [...$(sel).options].some(x => x.value === v);
+  UI_KEYS.forEach(k => {
+    const v = o[k]; if(v === undefined || typeof v !== typeof state[k]) return;
+    if(k === "skSort"){ if(v && typeof v.key === "string" && (v.dir === 1 || v.dir === -1)) state.skSort = { key:v.key, dir:v.dir }; return; }
+    if(k === "sort" && !optOk("#sort", v)) return;
+    if(k === "cols" && !optOk("#cols", v)) return;
+    if(k === "trait" && !optOk("#trait", v)) return;
+    if(k === "cat" && v !== "all" && !CATS.some(c => c.k === v)) return;
+    if(k === "bdCat" && v !== "all" && !BD_CATS.includes(v)) return;
+    state[k] = v;
+  });
+  // 画面上のボタン・選択欄を、読み込んだ状態に合わせる
+  syncChips($("#g-sex"), "sex"); syncChips($("#g-range"), "range"); syncChips($("#g-cat"), "cat");
+  $("#trait").value = state.trait; $("#sort").value = state.sort; $("#cols").value = state.cols;
+  $("#g-view").querySelectorAll(".chip").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.v === state.view)));
+}
+
 /* ===== 初期化 ===== */
+loadUi();
 if(location.hash === "#data" || location.hash === "#skills") state.page = "skills";   // #skills は旧URL(ブックマーク用に残す)
 else if(location.hash === "#height") state.page = "height";
 else if(location.hash === "#reports") state.page = "reports";
