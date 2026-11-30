@@ -461,7 +461,12 @@ function resetPortrait(){
 /* 投稿などに付いた画像の表示と、押したときの拡大表示 */
 function imgsHtml(list){
   const a = (list || []).filter(isOurImg); if(!a.length) return "";
-  return `<div class="imgs">${a.map(u => `<button type="button" class="imgt" data-lb="${esc(u)}" aria-label="画像を拡大"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join("")}</div>`;
+  const one = a.length === 1;                                  // 1枚は元の比率(横長2:1〜縦長3:4の範囲で、はみ出す分だけ切る)。2〜4枚は並べて切る
+  return `<div class="imgs n${a.length}">${a.map(u => `<button type="button" class="imgt" data-lb="${esc(u)}" aria-label="画像を拡大"><img src="${esc(u)}" alt="" loading="lazy"${one ? ' onload="imgAr(this)"' : ""}></button>`).join("")}</div>`;
+}
+function imgAr(img){
+  const r = img.naturalWidth / img.naturalHeight; if(!isFinite(r) || !r) return;
+  img.parentNode.style.setProperty("--ar", Math.max(0.75, Math.min(2, r)));
 }
 function openLightbox(u){
   let lb = document.getElementById("lb");
