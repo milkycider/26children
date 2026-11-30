@@ -134,7 +134,8 @@ D.forEach(d => {
 });
 
 /* ===== 立ち絵(カードの薄背景) =====
-   u:画像URL / x:横位置(%) / z:拡大率。追加したいHOはここに足す。画像は外部リンクのまま読み込む */
+   u:画像URL / x:横位置(%) / z:拡大率。追加したいHOはここに足す。画像は外部リンクのまま読み込む
+   キャラの詳細の「画像を差し替え」で上げた画像があれば、そちらが優先される(「元に戻す」でここの画像に戻る) */
 const PORTRAITS = {
   1:{ u:"https://h.turbo.ccfolia-cdn.net/users/A0twnaw0g1XBMw98tuuB8iw3oov1/files/ab2ccef25faee35e91c63fe596e7ffdf36759ffc35f10741ea8c26ac8d39f380?t=1792909593421"  },
   2:{ u:"https://h.turbo.ccfolia-cdn.net/users/8bN61K4scHU3fcd6CjlkXIAtUif1/files/ddf3e893d384c5e31cb59cf0658a54441c707d492953c919eafe16e233f370e6?t=1793114435787"  },

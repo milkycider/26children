@@ -2,14 +2,14 @@
 /* ポータルの動作。データは data.js、文章は content.js にある */
 /* ===== 可変データ(SAN・不定の開始SAN・発狂中) =====
    FIREBASE_CONFIG を入れるとFirestoreで全員に同期。nullの間はこの端末のブラウザにだけ保存(動作確認用)。
-   保存先: characters/HO<番号> = { san, base, insane, updatedAt } (san/baseは0〜99の整数かnull) */
+   保存先: characters/HO<番号> = { san, base, insane, hp, hpMax, mp, mpMax, sk, img, updatedAt } (img = 差し替えた立ち絵のURL) */
 // Firebaseの設定は firebase-config.js に書く(このHTMLを差し替えても設定は消えない)
 const FB_VER = "10.14.1";
 const live = {};                       // { ho: { san, base, insane } }
 let liveMode = "local";                // "local" | "connecting" | "firestore" | "error"
 let fbSave = null, fbCtx = null, fbAuth = null, myUser = null, rpError = false, bdError = false, authError = false, myUid = null;
 const LIVE_KEY = "roado-live-v1";
-const liveOf = ho => live[ho] || (live[ho] = { san:null, base:null, insane:false, hp:null, hpMax:null, mp:null, mpMax:null, sk:{} });   // sk = 書き換えた技能値 { 技能名: 値 }
+const liveOf = ho => live[ho] || (live[ho] = { san:null, base:null, insane:false, hp:null, hpMax:null, mp:null, mpMax:null, sk:{}, img:null });   // sk = 書き換えた技能値 { 技能名: 値 } / img = 差し替えた立ち絵のURL
 const LIVE_MAX = { san:99, base:99, hp:999, hpMax:999, mp:999, mpMax:999 };   // 各項目の上限(0〜上限の整数)
 const indOf = base => (base === null || base === undefined) ? null : base - Math.ceil(base / 5);   // 不定ライン = 開始時SAN − その1/5(端数切り上げ)。SANがこの値以下になると不定
 const toVal = (v, max = 99) => { if(v === "" || v === null || v === undefined) return null; const n = Math.round(Number(v)); return isNaN(n) ? null : Math.max(0, Math.min(max, n)); };
@@ -59,7 +59,9 @@ function applyLive(ho){
   if(d0) document.querySelectorAll(`td[data-skc][data-ho="${ho}"]`).forEach(td => { if(!td.contains(document.activeElement)) td.innerHTML = skTd(d0, td.dataset.skc); });
 }
 function setLive(ho, patch, remote){
+  const imgChanged = "img" in patch && (patch.img || null) !== (liveOf(ho).img || null);
   Object.assign(liveOf(ho), patch);
+  if(imgChanged) refreshPortrait(ho);
   applyLive(ho);
   syncHurt();
   if(remote) return;
@@ -97,7 +99,7 @@ async function initFirebase(){
       myUser = u && !u.isAnonymous ? { email:u.email || (pd && pd.email) || "", name:u.displayName || (pd && pd.displayName) || "" } : null;   // Googleでログイン中
       if(!u) au.signInAnonymously(auth).then(() => { authError = false; }).catch(() => { authError = true; drawBoard(); });   // 初回・匿名アカウントの自動削除後・ログアウト後は匿名で入り直す
       syncMyProfile();
-      drawLogin(); drawBoard(); drawReports();
+      drawLogin(); drawBoard(); drawReports(); drawPortraitBtns();
     });
     fbSave = (ho, patch) => fs.setDoc(fs.doc(db, "characters", "HO" + ho), { ...patch, updatedAt:fs.serverTimestamp() }, { merge:true })
       .catch(() => setLiveMode("error"));
@@ -106,7 +108,7 @@ async function initFirebase(){
       snap.docChanges().forEach(ch => {
         const ho = parseInt(ch.doc.id.replace("HO", ""), 10); if(!ho) return;
         const x = ch.doc.data();
-        setLive(ho, { san:toVal(x.san), base:toVal(x.base), insane:!!x.insane, hp:toVal(x.hp, 999), hpMax:toVal(x.hpMax, 999), mp:toVal(x.mp, 999), mpMax:toVal(x.mpMax, 999), sk:cleanSk(x.sk) }, true);
+        setLive(ho, { san:toVal(x.san), base:toVal(x.base), insane:!!x.insane, hp:toVal(x.hp, 999), hpMax:toVal(x.hpMax, 999), mp:toVal(x.mp, 999), mpMax:toVal(x.mpMax, 999), sk:cleanSk(x.sk), img:isOurImg(x.img) ? x.img : null }, true);
       });
     }, () => setLiveMode("error"));
     fs.onSnapshot(fs.collection(db, "reports"), snap => {
@@ -426,6 +428,36 @@ document.addEventListener("click", e => {
   if(!(slot === "e" && bdEdit && (bdEdit.origImgs || []).includes(x.url))) deleteImage(x.url);
   attRedraw(slot);
 });
+/* 立ち絵の差し替え(キャラの詳細の「画像を差し替え」): アップロードした画像のURLを characters/HO<番号> の img に保存する */
+let ptBusy = false, ptMsg = "";
+function drawPortraitBtns(){
+  const box = document.getElementById("m-pt"); if(!box || openHo === null) return;
+  const ok = canUpload(), cur = liveOf(openHo).img;
+  box.innerHTML = `<label class="btn m-ptbtn${ok && !ptBusy ? "" : " off"}" title="${ok ? "このキャラの立ち絵を差し替える(全員の画面に反映されます)" : "DBに接続しているときだけ使えます"}">${ptBusy ? "送信中…" : "画像を差し替え"}<input type="file" accept="image/jpeg,image/png,image/gif,image/webp" id="m-ptin"${ok && !ptBusy ? "" : " disabled"}></label>`
+    + (cur && ok && !ptBusy ? `<button class="btn" id="m-ptreset" title="差し替えた画像をやめて、元の画像に戻す">元に戻す</button>` : "")
+    + (ptMsg ? `<span class="m-ptmsg">${esc(ptMsg)}</span>` : "");
+}
+function ptNote(msg){ ptMsg = msg; drawPortraitBtns(); setTimeout(() => { if(ptMsg === msg){ ptMsg = ""; drawPortraitBtns(); } }, 6000); }
+document.addEventListener("change", async e => {
+  if(e.target.id !== "m-ptin") return;
+  const f = e.target.files[0], ho = openHo; e.target.value = "";
+  if(!f || ho === null || ptBusy) return;
+  ptBusy = true; ptMsg = ""; drawPortraitBtns();
+  try {
+    const url = await uploadImage(f, "portrait");
+    const old = liveOf(ho).img;
+    setLive(ho, { img:url });
+    if(old) deleteImage(old);                                 // 自分で上げた古い画像なら消える(ほかの人の画像は残る)
+    ptBusy = false; ptNote("差し替えました");
+  } catch(x){ ptBusy = false; ptNote(x.message); }
+});
+function resetPortrait(){
+  const ho = openHo; if(ho === null) return;
+  const old = liveOf(ho).img; if(!old) return;
+  setLive(ho, { img:null });
+  deleteImage(old);
+  ptNote("元の画像に戻しました");
+}
 /* 投稿などに付いた画像の表示と、押したときの拡大表示 */
 function imgsHtml(list){
   const a = (list || []).filter(isOurImg); if(!a.length) return "";
@@ -1146,8 +1178,16 @@ const skTd = (d, l) => {
 };
 const catHtml = d => d.cat.length ? `<div class="cats">${d.cat.map(c => `<span class="cat" style="--cc:${c.c}" title="${esc(c.n)}"><i></i><span class="cn">${esc(c.n)}</span></span>`).join("")}</div>` : "";
 const songLabel = s => (s.a || "") + "「" + s.t + "」";
-const portraitHtml = d => d.img
-  ? `<div class="portrait"><img src="${esc(d.img.u)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-x="${d.img.x ?? 50}"${d.img.z ? ` data-z="${d.img.z}"` : ""} onload="fitPortrait(this)" onerror="this.parentNode.remove()"></div>` : "";
+/* 立ち絵: ポータルから差し替えた画像があればそれを優先(位置・拡大率は自動)。無ければ data.js の PORTRAITS */
+const portraitOf = d => { const u = liveOf(d.ho).img; return isOurImg(u) ? { u } : d.img; };
+const portraitHtml = d => { const p = portraitOf(d); return p
+  ? `<div class="portrait"><img src="${esc(p.u)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-x="${p.x ?? 50}"${p.z ? ` data-z="${p.z}"` : ""} onload="fitPortrait(this)" onerror="this.parentNode.remove()"></div>` : ""; };
+function refreshPortrait(ho){
+  const d = D.find(x => x.ho === ho); if(!d) return;
+  const put = (box, before) => { if(!box) return; const old = box.querySelector(":scope > .portrait"); if(old) old.remove(); const h = portraitHtml(d); if(h) box.insertAdjacentHTML("afterbegin", h); };
+  document.querySelectorAll(`.card[data-ho="${ho}"]`).forEach(c => put(c));
+  if(openHo === ho){ put($("#modal")); drawPortraitBtns(); }
+}
 const letter = d => d.en.charAt(0).toUpperCase();
 const hNum = d => /^\d+$/.test(d.h) ? parseInt(d.h,10) : null;
 const hText = d => d.h ? (hNum(d) !== null ? d.h + "cm" : d.h) : "—";
@@ -1666,7 +1706,7 @@ function modalHtml(d){
     ${skillHtml(d)}
     <div class="nav">
       <button class="btn" id="m-prev">← 前へ</button>
-      <button class="btn" id="m-report" title="このHOのデータの間違いを報告する">報告する</button>
+      <span class="m-acts"><button class="btn" id="m-report" title="このHOのデータの間違いを報告する">報告する</button><span id="m-pt"></span></span>
       <button class="btn" id="m-next">次へ →</button>
     </div>
     </div>`;
@@ -1681,6 +1721,7 @@ function openModal(ho){
   const m = $("#modal");
   m.style.setProperty("--c", accent(d));
   m.innerHTML = modalHtml(d);
+  drawPortraitBtns();
   setOverlay(true);
   history.replaceState(null, "", "#HO" + ho);
   $("#m-close").focus();
@@ -1699,6 +1740,7 @@ function step(dir){
 $("#overlay").addEventListener("click", e => {
   if(e.target.id === "overlay" || e.target.id === "m-close") closeModal();
   else if(e.target.id === "m-report"){ const ho = openHo; closeModal(); state.rpHo = ho; setPage("reports"); }
+  else if(e.target.id === "m-ptreset") resetPortrait();
   else if(e.target.id === "m-prev") step(-1);
   else if(e.target.id === "m-next") step(1);
 });
