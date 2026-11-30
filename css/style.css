@@ -474,16 +474,21 @@ dd{margin:0}
 
 footer{color:var(--muted); font-size:12px; text-align:center; padding:0 0 40px}
 
-.tablewrap th:first-child, .tablewrap td:first-child{position:sticky; left:0; z-index:2; background:var(--panel)}
-.tablewrap th:first-child{background:var(--panel2); z-index:3}
-.tablewrap tbody tr:hover td:first-child{background:var(--panel2)}
-.tablewrap td.sorted:first-child{background:#e4f4fa}
-/* 発狂中の行(上の通常行・並べ替え列・HO固定列の色より優先させる) */
+/* 表の固定: 見出しの行は上に、HO〜PC名の列は左に固定する(固定する列は app.js の freezeTables が決める) */
+.tablewrap{max-height:calc(100dvh - 150px); overflow:auto}
+.tablewrap table{border-collapse:separate; border-spacing:0}
+.tablewrap thead th{position:sticky; top:0; z-index:4}
+.tablewrap .fz{position:sticky; z-index:2; background:var(--panel)}
+.tablewrap thead th.fz{z-index:6; background:var(--panel2)}
+.tablewrap .fz-last{box-shadow:inset -1px 0 0 var(--line), 8px 0 8px -8px rgba(10,55,75,.22)}
+.tablewrap tbody tr:hover td.fz{background:var(--panel2)}
+.tablewrap td.sorted.fz{background:#e4f4fa}
+/* 発狂中の行(上の通常行・並べ替え列・固定列の色より優先させる) */
 .tablewrap tbody tr.insane td{background:#fdecec}
 .tablewrap tbody tr.insane td.sorted{background:#fadede}
-.tablewrap tbody tr.insane td:first-child{background:#fbdada}
+.tablewrap tbody tr.insane td.fz{background:#fbdada}
 .tablewrap tbody tr.insane:hover td{background:#fad4d4}
-.tablewrap tbody tr.insane:hover td:first-child{background:#f7c8c8}
+.tablewrap tbody tr.insane:hover td.fz{background:#f7c8c8}
 @media (pointer:coarse){ .chip{padding:8px 14px} select{padding:9px 10px} }
 @media (max-width:700px){
   header.top{padding:22px 16px 6px}
@@ -562,3 +567,7 @@ td .cs{display:block; line-height:1.1; margin-top:1px}
 .np-note{margin:8px 0 10px; font-size:11.5px; line-height:1.6; color:var(--muted)}
 .np-act{display:flex; gap:8px}
 @media (max-width:700px){ .namepop{position:fixed; left:12px; right:12px; top:64px; width:auto} }
+.rx-q{width:100%; box-sizing:border-box; margin-bottom:6px; font:inherit; font-size:13px; color:var(--text); padding:6px 10px; border:1px solid var(--line); border-radius:99px; background:#fff}
+.rx-q:focus{outline:2px solid var(--accent); outline-offset:0}
+.rx-grid{max-height:240px}
+.rx-empty{grid-column:1/-1; padding:18px 4px; text-align:center; font-size:12px; color:var(--muted)}
