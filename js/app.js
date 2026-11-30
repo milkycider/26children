@@ -96,6 +96,7 @@ async function initFirebase(){
       const pd = u && u.providerData && u.providerData[0];
       myUser = u && !u.isAnonymous ? { email:u.email || (pd && pd.email) || "", name:u.displayName || (pd && pd.displayName) || "" } : null;   // Googleでログイン中
       if(!u) au.signInAnonymously(auth).then(() => { authError = false; }).catch(() => { authError = true; drawBoard(); });   // 初回・匿名アカウントの自動削除後・ログアウト後は匿名で入り直す
+      syncMyProfile();
       drawLogin(); drawBoard(); drawReports();
     });
     fbSave = (ho, patch) => fs.setDoc(fs.doc(db, "characters", "HO" + ho), { ...patch, updatedAt:fs.serverTimestamp() }, { merge:true })
@@ -114,6 +115,10 @@ async function initFirebase(){
         return { id:q.id, ho:x.ho | 0, cat:x.cat || "", text:x.text || "", name:x.name || "", done:!!x.done, at:ms(x.createdAt) ?? Date.now(), doneAt:ms(x.doneAt) }; });
       drawReports();
     }, () => { rpError = true; drawReports(); });
+    fs.onSnapshot(fs.collection(db, "profiles"), snap => {
+      const m = {}; snap.docs.forEach(q => { const n = q.data().name; if(typeof n === "string" && n) m[q.id] = n.slice(0, 20); });
+      profiles = m; profilesLoaded = true; syncMyProfile(); drawBoard();
+    }, () => {});
     fs.onSnapshot(fs.collection(db, "reactions"), snap => {
       reactions = snap.docs.map(q => { const x = q.data({ serverTimestamps:"estimate" });
         return { id:q.id, post:x.post || "", e:x.e || "", uid:x.uid || "", name:x.name || "", at:(x.createdAt && x.createdAt.toMillis) ? x.createdAt.toMillis() : Date.now() }; })
@@ -163,7 +168,28 @@ const ADMIN_LIST = (() => { try { return typeof ADMIN_UIDS !== "undefined" && Ar
 const useFs = () => liveMode === "firestore" && !!fbCtx;
 const isAdmin = () => !useFs() || ADMIN_LIST.includes(myUid);
 const getName = () => { try { return localStorage.getItem(RP_NAME) || ""; } catch(e){ return ""; } };
-const setName = n => { try { localStorage.setItem(RP_NAME, n); } catch(e){} };
+/* 表示名: 掲示板・リアクション・不具合報告で使う名前。ブラウザに保存し、DB接続中は profiles/<ユーザーID> にも保存する
+   (Googleでログイン中なら、ほかの端末でも同じ名前になる。Googleアカウントの名前は使わない) */
+let profiles = {}, profilesLoaded = false;
+const setNameLocal = n => { try { localStorage.setItem(RP_NAME, n); } catch(e){} };
+function saveProfile(n){
+  if(!(useFs() && myUid)) return;
+  if((profiles[myUid] ?? null) === n) return;
+  profiles[myUid] = n;
+  fbCtx.fs.setDoc(fbCtx.fs.doc(fbCtx.db, "profiles", myUid), { name:n, updatedAt:fbCtx.fs.serverTimestamp() }).catch(() => {});
+}
+const setName = n => { n = (n || "").trim().slice(0, 20); if(n === getName() && (!useFs() || profiles[myUid] === n)) return; setNameLocal(n); saveProfile(n); drawNameBtn(); };
+const nameOf = (uid, fallback) => profiles[uid] || fallback || "名無し";
+/* ログイン中: アカウントに保存した名前があればそれを使い、なければこの端末の名前をアカウントに保存する */
+function syncMyProfile(){
+  if(!(useFs() && myUid && profilesLoaded)) return;
+  const remote = profiles[myUid];
+  if(myUser && remote && remote !== getName()){
+    setNameLocal(remote); drawNameBtn();
+    const f = document.getElementById("bd-name"); if(f && document.activeElement !== f && !f.disabled) f.value = remote;
+    const r = document.getElementById("rp-name"); if(r && document.activeElement !== r) r.value = remote;
+  } else if(!remote && getName()) saveProfile(getName());
+}
 let reports = [];
 try { reports = JSON.parse(localStorage.getItem(RP_KEY) || "[]"); } catch(e){}
 const persistReports = () => { try { localStorage.setItem(RP_KEY, JSON.stringify(reports)); } catch(e){} };
@@ -332,7 +358,7 @@ function rxHtml(p){
   const uid = curUid();
   const chips = [...groups].map(([e, xs]) => {
     const mine = xs.some(x => x.uid === uid);
-    const who = xs.map(x => x.name || "名無し").join("、");
+    const who = xs.map(x => nameOf(x.uid, x.name)).join("、");
     return `<button class="rx${mine ? " mine" : ""}" data-rx="${esc(p.id)}" data-e="${esc(e)}" title="${esc(who)}" aria-pressed="${mine}"><span class="rx-e">${esc(hexEmo(e))}</span><b>${xs.length}</b></button>`;
   }).join("");
   return `<div class="rxs">${chips}<button class="rx rx-add" data-rxadd="${esc(p.id)}" title="リアクションを付ける" aria-label="リアクションを付ける">+</button></div>`;
@@ -725,10 +751,53 @@ function drawLogin(){
   if(el.hidden) return;
   const help = `<button class="lq" id="lhelp-open" aria-label="ログインについて" title="ログインについて">?</button>`;
   el.innerHTML = myUser
-    ? `<span class="lme" title="${esc(myUser.email)}">ログイン中: ${esc(myUser.name || myUser.email)}</span><button class="lnk" id="logout">ログアウト</button>${help}`
+    ? `<span class="lme" title="${esc(myUser.email)}">Googleでログイン中</span><button class="lnk" id="logout">ログアウト</button>${help}`
     : `<button class="newsbtn" id="glogin">Googleでログイン</button>${help}`;
   if(loginMsg) el.insertAdjacentHTML("beforeend", `<span class="lerr">${esc(loginMsg)}</span>`);
 }
+/* 右上の「名前」ボタンと、名前を変える小窓 */
+function drawNameBtn(){
+  let b = document.getElementById("namebtn");
+  if(!b){
+    const box = document.querySelector(".hbtns"); if(!box) return;
+    b = document.createElement("button"); b.id = "namebtn"; b.className = "newsbtn namebtn"; b.setAttribute("aria-haspopup", "dialog");
+    box.insertBefore(b, document.getElementById("newsbtn"));
+  }
+  const n = getName();
+  b.innerHTML = `<span class="nb-l">名前</span><span class="nb-n">${n ? esc(n) : "未設定"}</span>`;
+  b.title = "掲示板・リアクション・不具合報告で使う名前を設定";
+}
+function openNamePop(){
+  let pop = document.getElementById("namepop");
+  if(!pop){
+    pop = document.createElement("div"); pop.id = "namepop"; pop.className = "namepop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "名前の設定");
+    document.querySelector(".hright").appendChild(pop);
+  }
+  const logged = useFs() && myUser;
+  pop.innerHTML = `<label class="np-l">表示する名前<input id="np-in" maxlength="20" autocomplete="off" value="${esc(getName())}" placeholder="例: キャラA"></label>
+    <p class="np-note">掲示板の投稿・返信、リアクション、不具合報告の名前に使います(20文字まで)。${logged ? "Googleでログイン中なので、ほかの端末でも同じ名前になります。" : useFs() ? "Googleでログインすると、ほかの端末でも同じ名前になります。" : ""}Googleアカウントの名前は使いません。</p>
+    <div class="np-act"><button class="btn rp-send" id="np-save">保存</button><button class="btn" id="np-cancel">やめる</button></div>`;
+  pop.hidden = false;
+  const i = document.getElementById("np-in"); i.focus(); i.select();
+}
+const closeNamePop = () => { const p = document.getElementById("namepop"); if(p) p.hidden = true; };
+function saveNamePop(){
+  const n = document.getElementById("np-in").value;
+  setName(n); closeNamePop(); drawBoard();
+  ["bd-name", "rp-name"].forEach(id => { const f = document.getElementById(id); if(f && !f.disabled) f.value = getName(); });
+}
+document.addEventListener("click", e => {
+  const t = e.target; if(!t.closest) return;
+  if(t.closest("#namebtn")){ const p = document.getElementById("namepop"); if(p && !p.hidden) closeNamePop(); else openNamePop(); return; }
+  if(t.closest("#np-save")){ saveNamePop(); return; }
+  if(t.closest("#np-cancel")){ closeNamePop(); return; }
+  if(!t.closest("#namepop") && t.isConnected) closeNamePop();
+});
+document.addEventListener("keydown", e => {
+  if(e.target && e.target.id === "np-in" && e.key === "Enter"){ e.preventDefault(); saveNamePop(); }
+  if(e.key === "Escape") closeNamePop();
+});
+
 async function googleLogin(){
   const { au, auth } = fbAuth, provider = new au.GoogleAuthProvider();
   loginMsg = "";
@@ -1449,6 +1518,7 @@ render();
 drawReports();
 document.getElementById("lhelp").innerHTML = LOGIN_HELP;
 drawNewsBadge();
+drawNameBtn();
 drawLogin();
 drawFooter();
 (function(){ const m = /^#HO(\d+)$/.exec(location.hash); if(m) openModal(parseInt(m[1], 10)); })();
