@@ -315,6 +315,7 @@ async function toggleReaction(post, e){
   const uid = curUid();
   if(!uid) throw new Error("noauth");
   const id = rxId(post, uid, e), mine = reactions.find(x => x.id === id);
+  if(!mine){ const types = new Set(reactions.filter(x => x.post === post).map(x => x.e)); if(!types.has(e) && types.size >= 12) throw new Error("full"); }
   if(useFs()){
     const ref = fbCtx.fs.doc(fbCtx.db, "reactions", id);
     if(mine) await fbCtx.fs.deleteDoc(ref);
@@ -337,16 +338,31 @@ function rxHtml(p){
   return `<div class="rxs">${chips}<button class="rx rx-add" data-rxadd="${esc(p.id)}" title="リアクションを付ける" aria-label="リアクションを付ける">+</button></div>`;
 }
 /* 絵文字を選ぶ小窓(ページに1つだけ置き、押したボタンの近くに出す) */
-let rxFor = null, rxTab = 0;
+let rxFor = null, rxTab = 0, rxNote = "";
+const RX_MAX = 12;                                       // 1つの投稿に付けられる絵文字の種類の上限
+const rxTypes = post => new Set(reactions.filter(x => x.post === post).map(x => x.e));
+/* 小窓の中身を作り直す(開いたまま何個でも選べる。自分が付けた絵文字には色が付く) */
+function refreshPicker(){
+  const pk = document.getElementById("rx-pick"); if(!pk || pk.hidden || !rxFor) return;
+  const uid = curUid(), types = rxTypes(rxFor), full = types.size >= RX_MAX;
+  const mine = new Set(reactions.filter(x => x.post === rxFor && x.uid === uid).map(x => x.e));
+  const tabs = RX_EMOJI.map((c, i) => `<button class="rx-tab${i === rxTab ? " on" : ""}" data-rxtab="${i}" title="${esc(c.n)}">${esc(c.n)}</button>`).join("");
+  const cur = RX_EMOJI[rxTab] || RX_EMOJI[0];
+  const grid = cur.e.trim().split(/\s+/).filter(Boolean).map(e => {
+    const h = emoHex(e), on = mine.has(h), off = full && !types.has(h);
+    return `<button class="rx-pe${on ? " on" : ""}${off ? " off" : ""}" data-rxpick="${esc(h)}" aria-pressed="${on}"${off ? ' title="この投稿の絵文字は12種類までです"' : ""}>${esc(e)}</button>`;
+  }).join("");
+  const sc = pk.querySelector(".rx-grid") ? pk.querySelector(".rx-grid").scrollTop : 0;
+  pk.innerHTML = `<div class="rx-tabs">${tabs}</div><div class="rx-grid">${grid}</div>`
+    + `<div class="rx-info"><span>${rxNote ? esc(rxNote) : `${types.size}/${RX_MAX}種類`}</span><button class="lnk" data-rxclose="1">閉じる</button></div>`;
+  pk.querySelector(".rx-grid").scrollTop = sc;
+}
 function openPicker(btn, post){
   let pk = document.getElementById("rx-pick");
   if(!pk){ pk = document.createElement("div"); pk.id = "rx-pick"; pk.className = "rx-pick"; pk.setAttribute("role", "dialog"); pk.setAttribute("aria-label", "リアクションを選ぶ"); document.body.appendChild(pk); }
-  rxFor = post;
-  const tabs = RX_EMOJI.map((c, i) => `<button class="rx-tab${i === rxTab ? " on" : ""}" data-rxtab="${i}" title="${esc(c.n)}">${esc(c.n)}</button>`).join("");
-  const cur = RX_EMOJI[rxTab] || RX_EMOJI[0];
-  const grid = [...cur.e].length ? cur.e.trim().split(/\s+/).map(e => `<button class="rx-pe" data-rxpick="${esc(emoHex(e))}">${esc(e)}</button>`).join("") : "";
-  pk.innerHTML = `<div class="rx-tabs">${tabs}</div><div class="rx-grid">${grid}</div>`;
-  pk.hidden = false;
+  if(rxFor !== post) rxNote = "";
+  rxFor = post; pk.hidden = false;
+  refreshPicker();
   const r = btn.getBoundingClientRect(), w = Math.min(320, innerWidth - 16);
   pk.style.width = w + "px";
   const left = Math.max(8, Math.min(r.left + scrollX, scrollX + innerWidth - w - 8));
@@ -354,11 +370,13 @@ function openPicker(btn, post){
   const h = pk.offsetHeight, below = r.bottom + 6 + h <= innerHeight;
   pk.style.top = (below ? r.bottom + scrollY + 6 : r.top + scrollY - h - 6) + "px";
 }
-function closePicker(){ const pk = document.getElementById("rx-pick"); if(pk) pk.hidden = true; rxFor = null; }
+function closePicker(){ const pk = document.getElementById("rx-pick"); if(pk) pk.hidden = true; rxFor = null; rxNote = ""; }
 async function rxClick(post, e){
   try { await toggleReaction(post, e); }
   catch(err){
-    alertBoard(err.message === "noauth" ? "リアクションの準備ができていません。少し待ってからもう一度試してください" : "リアクションに失敗しました");
+    const m = err.message === "full" ? "この投稿の絵文字は12種類までです" : err.message === "noauth" ? "リアクションの準備ができていません。少し待ってからもう一度試してください" : "リアクションに失敗しました";
+    if(rxFor === post){ rxNote = m; refreshPicker(); setTimeout(() => { if(rxNote === m){ rxNote = ""; refreshPicker(); } }, 3000); }
+    else alertBoard(m);
   }
 }
 function alertBoard(msg){
@@ -374,12 +392,13 @@ document.addEventListener("click", e => {
     openPicker(add, add.dataset.rxadd); return;
   }
   const tab = t.closest("[data-rxtab]");
-  if(tab){ rxTab = +tab.dataset.rxtab; const btn = document.querySelector(`[data-rxadd="${CSS.escape(rxFor)}"]`); if(btn) openPicker(btn, rxFor); return; }
+  if(tab){ rxTab = +tab.dataset.rxtab; refreshPicker(); return; }
+  if(t.closest("[data-rxclose]")){ closePicker(); return; }
   const pe = t.closest("[data-rxpick]");
-  if(pe){ const post = rxFor; closePicker(); if(post) rxClick(post, pe.dataset.rxpick); return; }
+  if(pe){ if(rxFor) rxClick(rxFor, pe.dataset.rxpick); return; }      // 小窓は閉じずに続けて選べる
   const chip = t.closest("[data-rx]");
   if(chip){ rxClick(chip.dataset.rx, chip.dataset.e); return; }
-  if(!t.closest("#rx-pick")) closePicker();
+  if(!t.closest("#rx-pick") && t.isConnected) closePicker();      // 作り直しで外れたボタンのクリックでは閉じない
 });
 document.addEventListener("keydown", e => { if(e.key === "Escape") closePicker(); });
 window.addEventListener("resize", closePicker);
@@ -505,6 +524,7 @@ function drawBoard(){
   });
   const th = byHo.filter(t => state.bdCat === "all" || t.r.cat === state.bdCat).sort((a, b) => b.last - a.last);
   box.innerHTML = th.length ? th.map(threadHtml).join("") : `<div class="rp-empty">${all.length ? "条件に合う投稿はありません" : "まだ投稿はありません"}</div>`;
+  refreshPicker();                                        // 小窓が開いていれば、付いた・外れた状態を反映
   if(fid || fe){ const el = fid ? box.querySelector(`[data-bdr="${CSS.escape(fid)}"][data-f="${fk}"]`) : box.querySelector(`[data-bde="${fe}"]`); if(el){ el.focus(); if(sel) try { el.setSelectionRange(sel[0], sel[1]); } catch(e){} } }
   const er = document.getElementById("bd-err");
   if(er){
@@ -1242,8 +1262,11 @@ function render(){
   if(state.page === "height") drawHeight();
   syncHurt(true);
 }
+/* 入力欄の中で押し始めたクリックは、離した場所が行の上でもモーダルを開かない(文字を選ぶドラッグ対策) */
+let downInField = false;
+document.addEventListener("pointerdown", e => { downInField = !!(e.target.closest && e.target.closest("input, textarea, select, .lvc")); }, true);
 $("#main").addEventListener("click", e => {
-  if(e.target.closest(".lvc")) return;                      // 入力欄の操作ではモーダルを開かない
+  if(e.target.closest(".lvc") || downInField) return;       // 入力欄の操作ではモーダルを開かない
   const hs = e.target.closest("[data-hsort]");
   if(hs){ state.hSort = hs.dataset.hsort; render(); return; }
   const hf = e.target.closest("[data-hsel]");
