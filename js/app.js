@@ -466,19 +466,46 @@ function imgsHtml(list){
 function openLightbox(u){
   let lb = document.getElementById("lb");
   if(!lb){ lb = document.createElement("div"); lb.id = "lb"; lb.className = "lb"; lb.setAttribute("role", "dialog"); lb.setAttribute("aria-label", "画像の拡大表示"); document.body.appendChild(lb); }
-  lb.innerHTML = `<img src="${esc(u)}" alt=""><button class="btn close" id="lb-close" aria-label="閉じる">✕</button>`;
+  lb.innerHTML = `<img src="${esc(u)}" alt="" title="クリックで拡大"><button class="btn close" id="lb-close" aria-label="閉じる">✕</button>`;
+  lb.classList.remove("zoom");
   lb.hidden = false; document.documentElement.classList.add("modal-open");
 }
 function closeLightbox(){
   const lb = document.getElementById("lb"); if(!lb || lb.hidden) return;
-  lb.hidden = true;
+  lb.hidden = true; lb.classList.remove("zoom");
   if(!document.querySelector(".overlay.open")) document.documentElement.classList.remove("modal-open");
 }
+/* 画像そのものを押すと拡大 ⇔ 画面に合わせる。拡大中はドラッグ(スマホは指)で動かせる。画像の外・✕・Escで閉じる */
+function toggleLbZoom(img, cx, cy){
+  const lb = img.parentNode;
+  if(lb.classList.contains("zoom")){ lb.classList.remove("zoom"); img.style.width = ""; img.title = "クリックで拡大"; return; }
+  const r = img.getBoundingClientRect(), fx = (cx - r.left) / r.width, fy = (cy - r.top) / r.height;
+  const w = Math.min(Math.max(img.naturalWidth, r.width * 2), r.width * 4);   // 元の大きさ(小さい画像は2倍)。極端に大きくはしない
+  lb.classList.add("zoom"); img.style.width = w + "px"; img.title = "クリックで元の大きさに戻す";
+  const h = w * img.naturalHeight / img.naturalWidth;
+  lb.scrollLeft = img.offsetLeft + fx * w - cx; lb.scrollTop = img.offsetTop + fy * h - cy;   // 押した場所が指の下に来るように
+}
+let lbDrag = null;
+document.addEventListener("pointerdown", e => {
+  const lb = document.getElementById("lb"); if(!lb || lb.hidden || e.button) return;
+  lbDrag = { x:e.clientX, y:e.clientY, sl:lb.scrollLeft, st:lb.scrollTop, moved:false, mouse:e.pointerType === "mouse" && lb.classList.contains("zoom") && e.target.tagName === "IMG" };
+  if(lbDrag.mouse) e.preventDefault();
+});
+document.addEventListener("pointermove", e => {
+  if(!lbDrag) return;
+  const dx = e.clientX - lbDrag.x, dy = e.clientY - lbDrag.y;
+  if(Math.abs(dx) + Math.abs(dy) > 6) lbDrag.moved = true;
+  if(lbDrag.mouse){ const lb = document.getElementById("lb"); lb.scrollLeft = lbDrag.sl - dx; lb.scrollTop = lbDrag.st - dy; lb.classList.add("drag"); }
+});
+document.addEventListener("pointerup", () => { const lb = document.getElementById("lb"); if(lb) lb.classList.remove("drag"); setTimeout(() => { lbDrag = null; }, 0); });
 document.addEventListener("click", e => {
   const t = e.target; if(!t.closest) return;
   const th = t.closest("[data-lb]");
   if(th){ e.stopPropagation(); openLightbox(th.dataset.lb); return; }
-  if(t.closest("#lb")) closeLightbox();
+  const lb = t.closest("#lb"); if(!lb) return;
+  if(lbDrag && lbDrag.moved) return;                         // ドラッグで動かしただけのときは何もしない
+  if(t.tagName === "IMG") toggleLbZoom(t, e.clientX, e.clientY);
+  else closeLightbox();
 }, true);
 document.addEventListener("keydown", e => { if(e.key === "Escape") closeLightbox(); });
 
