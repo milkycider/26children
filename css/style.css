@@ -212,6 +212,20 @@ th.grp{height:26px; text-align:center; font-size:11px; letter-spacing:.08em; cur
 th.grp.st{background:#dff1f8}
 th.grp.san{background:#f3e6f6}
 th.grp.hm{background:#fdf0dc}
+th.grp.fxg{background:#efe9fb}
+.fxh{white-space:nowrap}
+.fx-help{margin-left:2px; vertical-align:1px}
+td.fxc{white-space:nowrap; text-align:center; min-width:42px}
+.fx{display:inline-grid; place-items:center; width:20px; height:20px; margin:0 1px; padding:0; border-radius:6px; font-family:inherit; font-weight:700; font-size:11px; line-height:1; border:1px dashed #c4cfd5; background:#fff; color:#b3c0c7; vertical-align:middle}
+button.fx{cursor:pointer}
+button.fx:hover{border-color:#8aa}
+.fx.on{border:1px solid transparent; color:#fff; background:var(--fxc, #6b7f8a)}
+.fx-F{--fxc:#c0574f} .fx-G{--fxc:#4f74c0} .fx-T{--fxc:#c09a2c} .fx-Z{--fxc:#4f9a63}
+td.notec{max-width:150px}
+.notev{display:block; max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px}
+input.lv.note{width:140px; text-align:left; padding:4px 6px}
+.lvm .fx{margin:0 3px 0 0; width:18px; height:18px; font-size:10px}
+.doc h3 .fx, #info-ov h3 .fx{margin-right:4px}
 th.num.wide, td.num.wide{width:78px; min-width:78px; max-width:78px}
 th.hm2{padding:3px 2px; line-height:1.25}
 .hm2 .hml{font-size:11px}

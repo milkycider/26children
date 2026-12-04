@@ -9,7 +9,7 @@ const live = {};                       // { ho: { san, base, insane } }
 let liveMode = "local";                // "local" | "connecting" | "firestore" | "error"
 let fbSave = null, fbCtx = null, fbAuth = null, myUser = null, rpError = false, bdError = false, authError = false, myUid = null;
 const LIVE_KEY = "roado-live-v1";
-const liveOf = ho => live[ho] || (live[ho] = { san:null, base:null, insane:false, hp:null, hpMax:null, mp:null, mpMax:null, sk:{}, img:null });   // sk = 書き換えた技能値 { 技能名: 値 } / img = 差し替えた立ち絵のURL
+const liveOf = ho => live[ho] || (live[ho] = { san:null, base:null, insane:false, hp:null, hpMax:null, mp:null, mpMax:null, sk:{}, img:null, fx:[], note:"" });   // fx = 付与されている効果の記号(FX_DEFS) / note = HO補正のメモ / sk = 書き換えた技能値 { 技能名: 値 } / img = 差し替えた立ち絵のURL
 const LIVE_MAX = { san:99, base:99, hp:999, hpMax:999, mp:999, mpMax:999 };   // 各項目の上限(0〜上限の整数)
 const indOf = base => (base === null || base === undefined) ? null : base - Math.ceil(base / 5);   // 不定ライン = 開始時SAN − その1/5(端数切り上げ)。SANがこの値以下になると不定
 const toVal = (v, max = 99) => { if(v === "" || v === null || v === undefined) return null; const n = Math.round(Number(v)); return isNaN(n) ? null : Math.max(0, Math.min(max, n)); };
@@ -50,12 +50,15 @@ function applyLive(ho){
     else if(document.activeElement !== el){
       if(k === "base"){ const t = indOf(L.base); el.value = t === null ? "" : t; }   // 不定欄は計算後の閾値を表示
       else if(k === "sk"){ const v = (L.sk || {})[el.dataset.sk]; el.value = v === null || v === undefined ? "" : v; }
+      else if(k === "note") el.value = L.note || "";
       else el.value = L[k] === null ? "" : L[k];
     }
   });
   const d0 = D.find(x => x.ho === ho);
   if(d0) document.querySelectorAll(`.pair[data-ho="${ho}"]`).forEach(el => { el.className = pairCls(d0, el.dataset.kind); });
   const tr = document.querySelector(`tr[data-ho="${ho}"]`); if(tr) tr.classList.toggle("insane", !!L.insane);
+  document.querySelectorAll(`td[data-fxc][data-ho="${ho}"]`).forEach(td => { td.innerHTML = fxTd(ho); });
+  document.querySelectorAll(`td[data-notec][data-ho="${ho}"]`).forEach(td => { if(!td.contains(document.activeElement)) td.innerHTML = noteTd(ho); });
   if(d0) document.querySelectorAll(`td[data-skc][data-ho="${ho}"]`).forEach(td => { if(!td.contains(document.activeElement)) td.innerHTML = skTd(d0, td.dataset.skc); });
 }
 function setLive(ho, patch, remote){
@@ -68,6 +71,9 @@ function setLive(ho, patch, remote){
   if(liveMode === "firestore" && fbSave) fbSave(ho, patch); else persistLocal();
 }
 /* 技能の書き換え: 1技能ずつ保存する(ほかの人が同時に別の技能を直しても消し合わない)。null = 書き換えを取り消してCSの値に戻す */
+const FX_KEYS = (typeof FX_DEFS !== "undefined" ? FX_DEFS : []).map(f => f.k);
+const cleanFx = a => Array.isArray(a) ? FX_KEYS.filter(k => a.includes(k)) : [];   // 決まった順番に並べ直す・知らない記号は捨てる
+const cleanNote = v => typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, 60) : "";
 const cleanSk = o => { const r = {}; if(o && typeof o === "object") Object.keys(o).forEach(k => { if(SKL.includes(k)){ const v = toVal(o[k], 999); if(v !== null) r[k] = v; } }); return r; };
 function setSkill(ho, l, v){
   const L = liveOf(ho), sk = { ...(L.sk || {}) };
@@ -108,7 +114,7 @@ async function initFirebase(){
       snap.docChanges().forEach(ch => {
         const ho = parseInt(ch.doc.id.replace("HO", ""), 10); if(!ho) return;
         const x = ch.doc.data();
-        setLive(ho, { san:toVal(x.san), base:toVal(x.base), insane:!!x.insane, hp:toVal(x.hp, 999), hpMax:toVal(x.hpMax, 999), mp:toVal(x.mp, 999), mpMax:toVal(x.mpMax, 999), sk:cleanSk(x.sk), img:isOurImg(x.img) ? x.img : null }, true);
+        setLive(ho, { san:toVal(x.san), base:toVal(x.base), insane:!!x.insane, hp:toVal(x.hp, 999), hpMax:toVal(x.hpMax, 999), mp:toVal(x.mp, 999), mpMax:toVal(x.mpMax, 999), sk:cleanSk(x.sk), img:isOurImg(x.img) ? x.img : null, fx:cleanFx(x.fx), note:cleanNote(x.note) }, true);
       });
     }, () => setLiveMode("error"));
     fs.onSnapshot(fs.collection(db, "reports"), snap => {
@@ -137,7 +143,7 @@ async function initFirebase(){
   } catch(e){ setLiveMode("error"); }
 }
 document.addEventListener("input", e => {      // 数字以外は入れさせない(全角数字は半角に)
-  const el = e.target; if(!el.dataset || !el.dataset.lv || el.type !== "text") return;
+  const el = e.target; if(!el.dataset || !el.dataset.lv || el.type !== "text" || el.dataset.lv === "note") return;
   const v = el.value.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\D/g, "");
   if(v !== el.value) el.value = v;
 });
@@ -154,6 +160,7 @@ document.addEventListener("change", e => {
   const el = e.target; if(!el.dataset || !el.dataset.lv) return;
   const ho = parseInt(el.dataset.ho, 10), k = el.dataset.lv;
   if(k === "insane") setLive(ho, { insane:el.checked });
+  else if(k === "note"){ const v = cleanNote(el.value); setLive(ho, { note:v }); el.value = v; }
   else if(k === "sk"){ const v = toVal(el.value, 999); setSkill(ho, el.dataset.sk, v); el.value = v === null ? "" : v; }
   else {
     const v = toVal(el.value, LIVE_MAX[k]); setLive(ho, { [k]:v });
@@ -1272,7 +1279,7 @@ const accent = d => !d.hex ? "#9db6c2" : (lum(d.hex) > 0.6 ? darken(d.hex, 0.78)
 
 /* ===== 状態 ===== */
 const PAGE_HASH = { chars:"", skills:"#data", height:"#height", board:"#board", reports:"#reports" };
-const state = { page:"chars", view:"card", q:"", sex:"all", range:"all", cat:"all", trait:"all", sort:"ho", cols:"auto", skSort:{key:"ho", dir:1}, hSort:"ho", hAge:true, hSel:null, showSt:true, showSk:true, showIni:true, showCat:true, showSan:true, showHm:true, edit:false, hurtHp:false, hurtMp:false, bdCat:"all", replyTo:null, rpCat:"ステータス", bdHos:[], bdHo:"all", editId:null, bdQ:"", bdQRaw:"", bdForm:false };
+const state = { page:"chars", view:"card", q:"", sex:"all", range:"all", cat:"all", trait:"all", sort:"ho", cols:"auto", skSort:{key:"ho", dir:1}, hSort:"ho", hAge:true, hSel:null, showSt:true, showSk:true, showIni:true, showCat:true, showSan:true, showHm:true, showFx:true, edit:false, hurtHp:false, hurtMp:false, bdCat:"all", replyTo:null, rpCat:"ステータス", bdHos:[], bdHo:"all", editId:null, bdQ:"", bdQRaw:"", bdForm:false };
 let current = []; // 現在表示中の配列
 let openHo = null;
 
@@ -1449,6 +1456,25 @@ function hmCells(d, key){
   const cell = (id, cur, max, def, nm, first) => `<td class="num wide lvc${first ? " gb" : ""}${key === id || key === id + "M" ? " sorted" : ""}"><span class="${pairCls(d, cur)}" data-ho="${d.ho}" data-kind="${cur}">${one(cur, def, "現在" + nm)}<i>/</i>${one(max, def, "最大" + nm)}</span></td>`;
   return cell("HP", "hp", "hpMax", hpDef(d), "HP", true) + cell("MP", "mp", "mpMax", mpDef(d), "MP", false);
 }
+/* 付与(F/G/T/Z)と HO補正。表示中は付いているものだけ、編集モードでは全部出して押すと付け外し */
+const fxDef = k => FX_DEFS.find(f => f.k === k);
+const fxTip = f => `${f.k}《${f.n}》 ${f.d}`;
+function fxTd(ho){
+  const on = liveOf(ho).fx || [];
+  if(!state.edit) return on.map(k => `<span class="fx on fx-${k}" title="${esc(fxTip(fxDef(k)))}">${k}</span>`).join("");
+  return FX_DEFS.map(f => { const a = on.includes(f.k); return `<button type="button" class="fx fx-${f.k}${a ? " on" : ""}" data-fx="${f.k}" data-ho="${ho}" aria-pressed="${a}" title="${esc(fxTip(f))}(押すと${a ? "外す" : "付ける"})">${f.k}</button>`; }).join("");
+}
+function noteTd(ho){
+  const n = liveOf(ho).note || "";
+  return state.edit
+    ? `<input type="text" class="lv note" data-lv="note" data-ho="${ho}" maxlength="60" autocomplete="off" value="${esc(n)}" placeholder="なし" aria-label="HO${ho} HO補正">`
+    : `<span class="notev" title="${esc(n)}">${esc(n)}</span>`;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("[data-fx]"); if(!b || !state.edit) return;
+  const ho = +b.dataset.ho, k = b.dataset.fx, cur = liveOf(ho).fx || [];
+  setLive(ho, { fx:cleanFx(cur.includes(k) ? cur.filter(x => x !== k) : [...cur, k]) });
+});
 function tableHtml(list){
   const {key, dir} = state.skSort;
   const cl = k => key === k ? " sorted" : "";
@@ -1456,7 +1482,7 @@ function tableHtml(list){
     const on = key === k;
     return `<th${attr} class="sortable${extra}${cl(k)}" data-sk="${esc(k)}" aria-sort="${on ? (dir > 0 ? "ascending" : "descending") : "none"}">${esc(label)}<span class="ind">${on ? (dir > 0 ? "▲" : "▼") : ""}</span></th>`;
   };
-  const stOn = state.showSt, skOn = state.showSk, iniOn = state.showIni, sanOn = state.showSan, hmOn = state.showHm;
+  const stOn = state.showSt, skOn = state.showSk, iniOn = state.showIni, sanOn = state.showSan, hmOn = state.showHm, fxOn = state.showFx;
   const hmTh = (id, label, first) => {
     const part = (k, t) => { const on = key === k; return `<span class="hs${on ? " on" : ""}" data-sk="${k}" title="${label}の${t === "現" ? "現在値" : "最大値"}で並べ替え">${t}${on ? (dir > 0 ? "▲" : "▼") : ""}</span>`; };
     return `<th class="num wide hm2${first ? " gb" : ""}"><div class="hml">${label}</div><div class="hsr">${part(id, "現")}/${part(id + "M", "最")}</div></th>`;
@@ -1467,8 +1493,8 @@ function tableHtml(list){
     ? `<th class="grp ${id} gb" colspan="${n}" data-grp="${id}" title="クリックで非表示(再表示は表の上のボタン)">▼ ${label}</th>`
     : "";                                                   // 折りたたんだグループは表から完全に消す(再表示は表の上のボタン)
   const head1 = `<tr>${th("ho","HO","",' rowspan="2"')}${iniOn ? th("INI","INI"," num",' rowspan="2"') : ""}<th rowspan="2">HO名</th>${th("pc","PC名","",' rowspan="2"')}${state.showCat ? '<th rowspan="2">能力</th>' : ""}`
-    + grp("san","SAN",sanOn,3) + grp("hm","HP・MP",hmOn,2) + grp("st","ステータス",stOn,STX.length) + grp("sk","技能",skOn,skN) + `</tr>`;
-  const head2 = `<tr>${sanOn ? th("SAN","SAN"," num gb") + th("IND","不定"," num") + th("INS","発狂"," num") : ""}${hmOn ? hmTh("HP","HP",true) + hmTh("MP","MP",false) : ""}${stOn ? STX.map((k,i) => th(k, k, " num" + (i === 0 ? " gb" : ""))).join("") : ""}`
+    + grp("san","SAN",sanOn,3) + grp("hm","HP・MP",hmOn,2) + grp("fxg","付与・補正",fxOn,2) + grp("st","ステータス",stOn,STX.length) + grp("sk","技能",skOn,skN) + `</tr>`;
+  const head2 = `<tr>${sanOn ? th("SAN","SAN"," num gb") + th("IND","不定"," num") + th("INS","発狂"," num") : ""}${hmOn ? hmTh("HP","HP",true) + hmTh("MP","MP",false) : ""}${fxOn ? `<th class="gb fxh">付与 <button class="lq fx-help" data-info="fx" aria-label="付与の説明" title="付与の説明">?</button></th><th>HO補正</th>` : ""}${stOn ? STX.map((k,i) => th(k, k, " num" + (i === 0 ? " gb" : ""))).join("") : ""}`
     + (skOn ? SKL.map((l,i) => th(l, l, " num" + (i === 0 ? " gb" : ""))).join("") + th("nego","交渉技能") + th("hv","HO推奨技能") : "") + `</tr>`;
   const rows = list.map(d => `<tr data-ho="${d.ho}"${liveOf(d.ho).insane ? ' class="insane"' : ""}${anyHurt() && !isHurt(d) ? " hidden" : ""}>
     <td class="nw${cl("ho")}">HO${d.ho}</td>
@@ -1478,6 +1504,7 @@ function tableHtml(list){
     ${state.showCat ? `<td>${catHtml(d)}</td>` : ""}
     ${sanOn ? liveCells(d, cl) : ''}
     ${hmOn ? hmCells(d, key) : ''}
+    ${fxOn ? `<td class="fxc gb${state.edit ? " lvc" : ""}" data-fxc data-ho="${d.ho}">${fxTd(d.ho)}</td><td class="notec${state.edit ? " lvc" : ""}" data-notec data-ho="${d.ho}">${noteTd(d.ho)}</td>` : ''}
     ${stOn ? STX.map((k,i) => `<td class="num${cl(k)}${i === 0 ? " gb" : ""}">${d.st[k] === null ? "" : d.st[k]}</td>`).join("") : ''}
     ${skOn ? SKL.map((l,i) => `<td class="num${cl(l)}${i === 0 ? " gb" : ""}${state.edit ? " lvc" : ""}" data-skc="${esc(l)}" data-ho="${d.ho}">${skTd(d, l)}</td>`).join("")
       + `<td class="nw2 ${cl("nego").trim()}">${d.nego ? esc(d.nego.n) + " <b>" + d.nego.v + "</b>" : ""}</td>`
@@ -1489,6 +1516,7 @@ function tableHtml(list){
     <button class="chip" data-grpt="cat" aria-pressed="${state.showCat}">能力</button>
     <button class="chip" data-grpt="san" aria-pressed="${sanOn}">SAN</button>
     <button class="chip" data-grpt="hm" aria-pressed="${hmOn}">HP・MP</button>
+    <button class="chip" data-grpt="fxg" aria-pressed="${fxOn}">付与・補正</button>
     <button class="chip" data-grpt="st" aria-pressed="${stOn}">ステータス</button>
     <button class="chip" data-grpt="sk" aria-pressed="${skOn}">技能</button>
     <span class="vsep"></span>
@@ -1670,7 +1698,7 @@ $("#main").addEventListener("click", e => {
   const gt = e.target.closest("[data-grpt], th[data-grp]");
   if(gt){
     const g = gt.dataset.grpt || gt.dataset.grp;
-    if(g === "edit") state.edit = !state.edit; else if(g === "hurtHp") state.hurtHp = !state.hurtHp; else if(g === "hurtMp") state.hurtMp = !state.hurtMp; else if(g === "ini") state.showIni = !state.showIni; else if(g === "cat") state.showCat = !state.showCat; else if(g === "san") state.showSan = !state.showSan; else if(g === "hm") state.showHm = !state.showHm; else if(g === "st") state.showSt = !state.showSt; else state.showSk = !state.showSk;
+    if(g === "edit") state.edit = !state.edit; else if(g === "hurtHp") state.hurtHp = !state.hurtHp; else if(g === "hurtMp") state.hurtMp = !state.hurtMp; else if(g === "ini") state.showIni = !state.showIni; else if(g === "cat") state.showCat = !state.showCat; else if(g === "san") state.showSan = !state.showSan; else if(g === "hm") state.showHm = !state.showHm; else if(g === "fxg") state.showFx = !state.showFx; else if(g === "st") state.showSt = !state.showSt; else state.showSk = !state.showSk;
     render(); return;
   }
   const ch = e.target.closest("th[data-cs]");
@@ -1743,7 +1771,8 @@ function skillHtml(d){
   const ho = d.hn ? `<dl style="margin:12px 0 0"><dt>HO推奨技能</dt><dd>${esc(d.hn)}${d.hv !== null ? ` <b>${d.hv}</b>` : ""}</dd></dl>` : "";
   const memo = d.sm ? `<div class="skmemo">${esc(d.sm)}</div>` : "";
   const L = liveOf(d.ho), ind = indOf(L.base);
-  const lvm = `<div class="lvm">現在SAN <b>${L.san === null ? "—" : L.san}</b> ／ 不定ライン <b>${ind === null ? "—" : ind}</b>${L.insane ? ' ／ <b class="bad">発狂中</b>' : ""}</div><div class="lvm">HP <b>${L.hp === null ? "—" : L.hp}/${L.hpMax === null ? "—" : L.hpMax}</b> ／ MP <b>${L.mp === null ? "—" : L.mp}/${L.mpMax === null ? "—" : L.mpMax}</b></div>`;
+  const lvm = `<div class="lvm">現在SAN <b>${L.san === null ? "—" : L.san}</b> ／ 不定ライン <b>${ind === null ? "—" : ind}</b>${L.insane ? ' ／ <b class="bad">発狂中</b>' : ""}</div><div class="lvm">HP <b>${L.hp === null ? "—" : L.hp}/${L.hpMax === null ? "—" : L.hpMax}</b> ／ MP <b>${L.mp === null ? "—" : L.mp}/${L.mpMax === null ? "—" : L.mpMax}</b></div>`
+    + ((L.fx || []).length || L.note ? `<div class="lvm">${(L.fx || []).length ? `付与 ${(L.fx || []).map(k => `<b class="fx on fx-${k}" title="${esc(fxTip(fxDef(k)))}">${k}</b>${esc(fxDef(k).n)}`).join("　")}` : ""}${(L.fx || []).length && L.note ? " ／ " : ""}${L.note ? `HO補正 <b>${esc(L.note)}</b>` : ""}</div>` : "");
   return `<div class="sec">ステータス</div>${lvm}<div class="stg">${STK.map(k => `<div><i>${k}</i><b>${d.st[k] === null ? "—" : d.st[k]}</b></div>`).join("")}</div><div class="sec">技能 <span class="def" style="letter-spacing:0">(薄いグレー=初期値)</span></div><div class="skgrid">${grid}</div>${ho}${memo}`;
 }
 function modalHtml(d){
@@ -1840,7 +1869,7 @@ window.addEventListener("hashchange", () => {
 /* ===== 表示状態の保存(並び替え・表示/非表示・絞り込みなど。リロードしても前回のまま) =====
    検索の文字・編集モード・開いているモーダルなどは保存しない */
 const UI_KEY = "roado-ui-v1";
-const UI_KEYS = ["view", "sex", "range", "cat", "trait", "sort", "cols", "skSort", "hSort", "hAge", "showSt", "showSk", "showIni", "showCat", "showSan", "showHm", "hurtHp", "hurtMp", "bdCat", "bdHo"];
+const UI_KEYS = ["view", "sex", "range", "cat", "trait", "sort", "cols", "skSort", "hSort", "hAge", "showSt", "showSk", "showIni", "showCat", "showSan", "showHm", "showFx", "hurtHp", "hurtMp", "bdCat", "bdHo"];
 function saveUi(){
   const o = {}; UI_KEYS.forEach(k => { o[k] = state[k]; });
   try { localStorage.setItem(UI_KEY, JSON.stringify(o)); } catch(e){}
