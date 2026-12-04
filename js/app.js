@@ -1458,11 +1458,17 @@ function hmCells(d, key){
 }
 /* 付与(F/G/T/Z)と HO補正。表示中は付いているものだけ、編集モードでは全部出して押すと付け外し */
 const fxDef = k => FX_DEFS.find(f => f.k === k);
+/* 付与の文字の色 = その頭文字のHOのキャラ色(F→Fool、Z→Zombi など)。明るい色なら文字を濃くする */
+function fxStyle(k){
+  const d = D.find(x => (x.en || "")[0] === k), hex = d && /^#[0-9a-f]{6}$/i.test(d.hex) ? d.hex : "#6b7f8a";
+  const n = parseInt(hex.slice(1), 16), lum = (0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255;
+  return `--fxc:${hex};--fxt:${lum > 0.62 ? "#1f2d36" : "#fff"}`;
+}
 const fxTip = f => `${f.k}《${f.n}》 ${f.d}`;
 function fxTd(ho){
   const on = liveOf(ho).fx || [];
-  if(!state.edit) return on.map(k => `<span class="fx on fx-${k}" title="${esc(fxTip(fxDef(k)))}">${k}</span>`).join("");
-  return FX_DEFS.map(f => { const a = on.includes(f.k); return `<button type="button" class="fx fx-${f.k}${a ? " on" : ""}" data-fx="${f.k}" data-ho="${ho}" aria-pressed="${a}" title="${esc(fxTip(f))}(押すと${a ? "外す" : "付ける"})">${f.k}</button>`; }).join("");
+  if(!state.edit) return on.map(k => `<span class="fx on fx-${k}" style="${fxStyle(k)}" title="${esc(fxTip(fxDef(k)))}">${k}</span>`).join("");
+  return FX_DEFS.map(f => { const a = on.includes(f.k); return `<button type="button" class="fx fx-${f.k}${a ? " on" : ""}" style="${fxStyle(f.k)}" data-fx="${f.k}" data-ho="${ho}" aria-pressed="${a}" title="${esc(fxTip(f))}(押すと${a ? "外す" : "付ける"})">${f.k}</button>`; }).join("");
 }
 function noteTd(ho){
   const n = liveOf(ho).note || "";
@@ -1772,7 +1778,7 @@ function skillHtml(d){
   const memo = d.sm ? `<div class="skmemo">${esc(d.sm)}</div>` : "";
   const L = liveOf(d.ho), ind = indOf(L.base);
   const lvm = `<div class="lvm">現在SAN <b>${L.san === null ? "—" : L.san}</b> ／ 不定ライン <b>${ind === null ? "—" : ind}</b>${L.insane ? ' ／ <b class="bad">発狂中</b>' : ""}</div><div class="lvm">HP <b>${L.hp === null ? "—" : L.hp}/${L.hpMax === null ? "—" : L.hpMax}</b> ／ MP <b>${L.mp === null ? "—" : L.mp}/${L.mpMax === null ? "—" : L.mpMax}</b></div>`
-    + ((L.fx || []).length || L.note ? `<div class="lvm">${(L.fx || []).length ? `付与 ${(L.fx || []).map(k => `<b class="fx on fx-${k}" title="${esc(fxTip(fxDef(k)))}">${k}</b>${esc(fxDef(k).n)}`).join("　")}` : ""}${(L.fx || []).length && L.note ? " ／ " : ""}${L.note ? `HO補正 <b>${esc(L.note)}</b>` : ""}</div>` : "");
+    + ((L.fx || []).length || L.note ? `<div class="lvm">${(L.fx || []).length ? `付与 ${(L.fx || []).map(k => `<b class="fx on fx-${k}" style="${fxStyle(k)}" title="${esc(fxTip(fxDef(k)))}">${k}</b>${esc(fxDef(k).n)}`).join("　")}` : ""}${(L.fx || []).length && L.note ? " ／ " : ""}${L.note ? `HO補正 <b>${esc(L.note)}</b>` : ""}</div>` : "");
   return `<div class="sec">ステータス</div>${lvm}<div class="stg">${STK.map(k => `<div><i>${k}</i><b>${d.st[k] === null ? "—" : d.st[k]}</b></div>`).join("")}</div><div class="sec">技能 <span class="def" style="letter-spacing:0">(薄いグレー=初期値)</span></div><div class="skgrid">${grid}</div>${ho}${memo}`;
 }
 function modalHtml(d){

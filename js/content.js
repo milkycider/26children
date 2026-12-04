@@ -136,7 +136,7 @@ const DOCS = {
     <p>このポリシーは、必要に応じて改定することがあります。改定したときは、本サイトのお知らせでお知らせします。</p>`,
   fx: () => `<h2 id="info-title">付与・HO補正</h2>
     <p>データ一覧の「付与」欄は、いま付いている効果を1文字で表しています。編集モードをONにすると、文字を押して付け外しできます。</p>
-    ${FX_DEFS.map(f => `<h3><span class="fx on fx-${f.k}">${f.k}</span>《${esc(f.n)}》</h3><p>${esc(f.d)}</p>`).join("")}
+    ${FX_DEFS.map(f => `<h3><span class="fx on fx-${f.k}" style="${fxStyle(f.k)}">${f.k}</span>《${esc(f.n)}》</h3><p>${esc(f.d)}</p>`).join("")}
     <h3>HO補正</h3><p>戦闘などで付いた特殊な補正を、短いメモで書いておく欄です(60文字まで)。</p>`,
   board: () => `<h2 id="info-title">掲示板の使い方</h2>
     <p>ふせったーや二次創作のURLを共有したり、ひとこと残したりする場所です。</p>

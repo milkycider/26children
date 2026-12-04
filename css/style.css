@@ -219,8 +219,7 @@ td.fxc{white-space:nowrap; text-align:center; min-width:42px}
 .fx{display:inline-grid; place-items:center; width:20px; height:20px; margin:0 1px; padding:0; border-radius:6px; font-family:inherit; font-weight:700; font-size:11px; line-height:1; border:1px dashed #c4cfd5; background:#fff; color:#b3c0c7; vertical-align:middle}
 button.fx{cursor:pointer}
 button.fx:hover{border-color:#8aa}
-.fx.on{border:1px solid transparent; color:#fff; background:var(--fxc, #6b7f8a)}
-.fx-F{--fxc:#c0574f} .fx-G{--fxc:#4f74c0} .fx-T{--fxc:#c09a2c} .fx-Z{--fxc:#4f9a63}
+.fx.on{border:1px solid rgba(0,0,0,.15); color:var(--fxt, #fff); background:var(--fxc, #6b7f8a)}   /* 色はキャラ色(app.js の fxStyle) */
 td.notec{max-width:150px}
 .notev{display:block; max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px}
 input.lv.note{width:140px; text-align:left; padding:4px 6px}
