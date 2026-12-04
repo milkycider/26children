@@ -58,7 +58,6 @@ function applyLive(ho){
   if(d0) document.querySelectorAll(`.pair[data-ho="${ho}"]`).forEach(el => { el.className = pairCls(d0, el.dataset.kind); });
   const tr = document.querySelector(`tr[data-ho="${ho}"]`); if(tr) tr.classList.toggle("insane", !!L.insane);
   document.querySelectorAll(`td[data-fxc][data-ho="${ho}"]`).forEach(td => { td.innerHTML = fxTd(ho); });
-  document.querySelectorAll(`td[data-notec][data-ho="${ho}"]`).forEach(td => { if(!td.contains(document.activeElement)) td.innerHTML = noteTd(ho); });
   if(d0) document.querySelectorAll(`td[data-skc][data-ho="${ho}"]`).forEach(td => { if(!td.contains(document.activeElement)) td.innerHTML = skTd(d0, td.dataset.skc); });
 }
 function setLive(ho, patch, remote){
@@ -73,7 +72,8 @@ function setLive(ho, patch, remote){
 /* 技能の書き換え: 1技能ずつ保存する(ほかの人が同時に別の技能を直しても消し合わない)。null = 書き換えを取り消してCSの値に戻す */
 const FX_KEYS = (typeof FX_DEFS !== "undefined" ? FX_DEFS : []).map(f => f.k);
 const cleanFx = a => Array.isArray(a) ? FX_KEYS.filter(k => a.includes(k)) : [];   // 決まった順番に並べ直す・知らない記号は捨てる
-const cleanNote = v => typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, 60) : "";
+const NOTE_MAX = 500;
+const cleanNote = v => typeof v === "string" ? v.replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, NOTE_MAX) : "";
 const cleanSk = o => { const r = {}; if(o && typeof o === "object") Object.keys(o).forEach(k => { if(SKL.includes(k)){ const v = toVal(o[k], 999); if(v !== null) r[k] = v; } }); return r; };
 function setSkill(ho, l, v){
   const L = liveOf(ho), sk = { ...(L.sk || {}) };
@@ -1154,6 +1154,7 @@ function openInfo(key){
   document.getElementById("info-close").focus();
 }
 function closeInfo(){
+  noteHo = null;
   document.getElementById("info-ov").classList.remove("open");
   if(!document.getElementById("overlay").classList.contains("open") && !document.getElementById("news-ov").classList.contains("open")) document.documentElement.classList.remove("modal-open");
 }
@@ -1466,16 +1467,36 @@ function fxStyle(k){
 }
 const fxTip = f => `${f.k}《${f.n}》 ${f.d}`;
 function fxTd(ho){
-  const on = liveOf(ho).fx || [];
-  if(!state.edit) return on.map(k => `<span class="fx on fx-${k}" style="${fxStyle(k)}" title="${esc(fxTip(fxDef(k)))}">${k}</span>`).join("");
-  return FX_DEFS.map(f => { const a = on.includes(f.k); return `<button type="button" class="fx fx-${f.k}${a ? " on" : ""}" style="${fxStyle(f.k)}" data-fx="${f.k}" data-ho="${ho}" aria-pressed="${a}" title="${esc(fxTip(f))}(押すと${a ? "外す" : "付ける"})">${f.k}</button>`; }).join("");
+  const on = liveOf(ho).fx || [], note = liveOf(ho).note || "";
+  const noteChip = note || state.edit
+    ? `<button type="button" class="fx fx-note${note ? " on" : ""}" data-note="${ho}" title="${note ? esc("HO補正: " + note) : "HO補正を書く"}" aria-label="HO補正">補</button>` : "";
+  if(!state.edit) return on.map(k => `<span class="fx on fx-${k}" style="${fxStyle(k)}" title="${esc(fxTip(fxDef(k)))}">${k}</span>`).join("") + noteChip;
+  return FX_DEFS.map(f => { const a = on.includes(f.k); return `<button type="button" class="fx fx-${f.k}${a ? " on" : ""}" style="${fxStyle(f.k)}" data-fx="${f.k}" data-ho="${ho}" aria-pressed="${a}" title="${esc(fxTip(f))}(押すと${a ? "外す" : "付ける"})">${f.k}</button>`; }).join("") + noteChip;
 }
-function noteTd(ho){
-  const n = liveOf(ho).note || "";
-  return state.edit
-    ? `<input type="text" class="lv note" data-lv="note" data-ho="${ho}" maxlength="60" autocomplete="off" value="${esc(n)}" placeholder="なし" aria-label="HO${ho} HO補正">`
-    : `<span class="notev" title="${esc(n)}">${esc(n)}</span>`;
+/* HO補正: 「補」を押すと詳細のモーダル。編集モードでは書き込み・外す、それ以外は読むだけ(カーソルを乗せても全文が出る) */
+let noteHo = null;
+function openNote(ho){
+  const d = D.find(x => x.ho === ho); if(!d) return;
+  const note = liveOf(ho).note || "", edit = state.edit; noteHo = ho;
+  document.getElementById("info-body").innerHTML = `<h2 id="info-title">HO${ho} ${esc(d.en)} のHO補正</h2>`
+    + (edit
+      ? `<p class="note-hint">戦闘などで付いた特殊な補正の内容を書いてください(${NOTE_MAX}文字まで)。</p>
+         <textarea id="note-ta" maxlength="${NOTE_MAX}" rows="6" placeholder="例: 2R目まで回避に+10。被ダメージ時に《CON×5》で気絶判定">${esc(note)}</textarea>
+         <div class="note-act"><button class="btn rp-send" id="note-save">保存</button>${note ? `<button class="btn" id="note-clear">補正を外す</button>` : ""}<button class="btn" id="note-cancel">やめる</button><span class="note-msg" id="note-msg"></span></div>`
+      : `<p class="note-view">${esc(note) || "補正はありません"}</p>`)
+    + '<div style="height:12px"></div>';
+  document.getElementById("info-ov").classList.add("open");
+  document.documentElement.classList.add("modal-open");
+  const ta = document.getElementById("note-ta"); if(ta){ ta.focus(); ta.selectionStart = ta.selectionEnd = ta.value.length; } else document.getElementById("info-close").focus();
 }
+document.addEventListener("click", e => {
+  const t = e.target; if(!t.closest) return;
+  const nb = t.closest("[data-note]"); if(nb){ openNote(+nb.dataset.note); return; }
+  if(noteHo === null) return;
+  if(t.id === "note-save"){ setLive(noteHo, { note:cleanNote(document.getElementById("note-ta").value) }); closeInfo(); }
+  else if(t.id === "note-clear"){ setLive(noteHo, { note:"" }); closeInfo(); }
+  else if(t.id === "note-cancel") closeInfo();
+});
 document.addEventListener("click", e => {
   const b = e.target.closest && e.target.closest("[data-fx]"); if(!b || !state.edit) return;
   const ho = +b.dataset.ho, k = b.dataset.fx, cur = liveOf(ho).fx || [];
@@ -1499,8 +1520,8 @@ function tableHtml(list){
     ? `<th class="grp ${id} gb" colspan="${n}" data-grp="${id}" title="クリックで非表示(再表示は表の上のボタン)">▼ ${label}</th>`
     : "";                                                   // 折りたたんだグループは表から完全に消す(再表示は表の上のボタン)
   const head1 = `<tr>${th("ho","HO","",' rowspan="2"')}${iniOn ? th("INI","INI"," num",' rowspan="2"') : ""}<th rowspan="2">HO名</th>${th("pc","PC名","",' rowspan="2"')}${state.showCat ? '<th rowspan="2">能力</th>' : ""}`
-    + grp("san","SAN",sanOn,3) + grp("hm","HP・MP",hmOn,2) + grp("fxg","付与・補正",fxOn,2) + grp("st","ステータス",stOn,STX.length) + grp("sk","技能",skOn,skN) + `</tr>`;
-  const head2 = `<tr>${sanOn ? th("SAN","SAN"," num gb") + th("IND","不定"," num") + th("INS","発狂"," num") : ""}${hmOn ? hmTh("HP","HP",true) + hmTh("MP","MP",false) : ""}${fxOn ? `<th class="gb fxh">付与 <button class="lq fx-help" data-info="fx" aria-label="付与の説明" title="付与の説明">?</button></th><th>HO補正</th>` : ""}${stOn ? STX.map((k,i) => th(k, k, " num" + (i === 0 ? " gb" : ""))).join("") : ""}`
+    + grp("san","SAN",sanOn,3) + grp("hm","HP・MP",hmOn,2) + grp("fxg","付与・補正",fxOn,1) + grp("st","ステータス",stOn,STX.length) + grp("sk","技能",skOn,skN) + `</tr>`;
+  const head2 = `<tr>${sanOn ? th("SAN","SAN"," num gb") + th("IND","不定"," num") + th("INS","発狂"," num") : ""}${hmOn ? hmTh("HP","HP",true) + hmTh("MP","MP",false) : ""}${fxOn ? `<th class="gb fxh">付与 <button class="lq fx-help" data-info="fx" aria-label="付与の説明" title="付与の説明">?</button></th>` : ""}${stOn ? STX.map((k,i) => th(k, k, " num" + (i === 0 ? " gb" : ""))).join("") : ""}`
     + (skOn ? SKL.map((l,i) => th(l, l, " num" + (i === 0 ? " gb" : ""))).join("") + th("nego","交渉技能") + th("hv","HO推奨技能") : "") + `</tr>`;
   const rows = list.map(d => `<tr data-ho="${d.ho}"${liveOf(d.ho).insane ? ' class="insane"' : ""}${anyHurt() && !isHurt(d) ? " hidden" : ""}>
     <td class="nw${cl("ho")}">HO${d.ho}</td>
@@ -1510,7 +1531,7 @@ function tableHtml(list){
     ${state.showCat ? `<td>${catHtml(d)}</td>` : ""}
     ${sanOn ? liveCells(d, cl) : ''}
     ${hmOn ? hmCells(d, key) : ''}
-    ${fxOn ? `<td class="fxc gb${state.edit ? " lvc" : ""}" data-fxc data-ho="${d.ho}">${fxTd(d.ho)}</td><td class="notec${state.edit ? " lvc" : ""}" data-notec data-ho="${d.ho}">${noteTd(d.ho)}</td>` : ''}
+    ${fxOn ? `<td class="fxc gb${state.edit ? " lvc" : ""}" data-fxc data-ho="${d.ho}">${fxTd(d.ho)}</td>` : ''}
     ${stOn ? STX.map((k,i) => `<td class="num${cl(k)}${i === 0 ? " gb" : ""}">${d.st[k] === null ? "" : d.st[k]}</td>`).join("") : ''}
     ${skOn ? SKL.map((l,i) => `<td class="num${cl(l)}${i === 0 ? " gb" : ""}${state.edit ? " lvc" : ""}" data-skc="${esc(l)}" data-ho="${d.ho}">${skTd(d, l)}</td>`).join("")
       + `<td class="nw2 ${cl("nego").trim()}">${d.nego ? esc(d.nego.n) + " <b>" + d.nego.v + "</b>" : ""}</td>`
@@ -1778,7 +1799,7 @@ function skillHtml(d){
   const memo = d.sm ? `<div class="skmemo">${esc(d.sm)}</div>` : "";
   const L = liveOf(d.ho), ind = indOf(L.base);
   const lvm = `<div class="lvm">現在SAN <b>${L.san === null ? "—" : L.san}</b> ／ 不定ライン <b>${ind === null ? "—" : ind}</b>${L.insane ? ' ／ <b class="bad">発狂中</b>' : ""}</div><div class="lvm">HP <b>${L.hp === null ? "—" : L.hp}/${L.hpMax === null ? "—" : L.hpMax}</b> ／ MP <b>${L.mp === null ? "—" : L.mp}/${L.mpMax === null ? "—" : L.mpMax}</b></div>`
-    + ((L.fx || []).length || L.note ? `<div class="lvm">${(L.fx || []).length ? `付与 ${(L.fx || []).map(k => `<b class="fx on fx-${k}" style="${fxStyle(k)}" title="${esc(fxTip(fxDef(k)))}">${k}</b>${esc(fxDef(k).n)}`).join("　")}` : ""}${(L.fx || []).length && L.note ? " ／ " : ""}${L.note ? `HO補正 <b>${esc(L.note)}</b>` : ""}</div>` : "");
+    + ((L.fx || []).length || L.note ? `<div class="lvm">${(L.fx || []).length ? `付与 ${(L.fx || []).map(k => `<b class="fx on fx-${k}" style="${fxStyle(k)}" title="${esc(fxTip(fxDef(k)))}">${k}</b>${esc(fxDef(k).n)}`).join("　")}` : ""}${(L.fx || []).length && L.note ? " ／ " : ""}${L.note ? `HO補正 <b class="lvm-note">${esc(L.note)}</b>` : ""}</div>` : "");
   return `<div class="sec">ステータス</div>${lvm}<div class="stg">${STK.map(k => `<div><i>${k}</i><b>${d.st[k] === null ? "—" : d.st[k]}</b></div>`).join("")}</div><div class="sec">技能 <span class="def" style="letter-spacing:0">(薄いグレー=初期値)</span></div><div class="skgrid">${grid}</div>${ho}${memo}`;
 }
 function modalHtml(d){
