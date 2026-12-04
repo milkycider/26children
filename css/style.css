@@ -218,6 +218,7 @@ th.grp.fxg{background:#efe9fb}
 td.fxc{white-space:nowrap; text-align:center; min-width:42px}
 .fx{display:inline-grid; place-items:center; width:20px; height:20px; margin:0 1px; padding:0; border-radius:6px; font-family:inherit; font-weight:700; font-size:11px; line-height:1; border:1px dashed #c4cfd5; background:#fff; color:#b3c0c7; vertical-align:middle}
 button.fx{cursor:pointer}
+.fx-gap{visibility:hidden}
 .fx-note{--fxc:#55626b; --fxt:#fff; width:auto; min-width:20px; padding:0 3px; margin-left:4px}
 .lvm-note{white-space:pre-wrap; font-weight:600}
 #note-ta{width:100%; box-sizing:border-box; font:inherit; font-size:14px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; resize:vertical}

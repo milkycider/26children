@@ -1468,9 +1468,10 @@ function fxStyle(k){
 const fxTip = f => `${f.k}《${f.n}》 ${f.d}`;
 function fxTd(ho){
   const on = liveOf(ho).fx || [], note = liveOf(ho).note || "";
+  const gap = '<span class="fx fx-gap" aria-hidden="true"></span>';   // 付いていない所は見えない枠で場所を取る(位置を固定するため)
   const noteChip = note || state.edit
-    ? `<button type="button" class="fx fx-note${note ? " on" : ""}" data-note="${ho}" title="${note ? esc("HO補正: " + note) : "HO補正を書く"}" aria-label="HO補正">補</button>` : "";
-  if(!state.edit) return on.map(k => `<span class="fx on fx-${k}" style="${fxStyle(k)}" title="${esc(fxTip(fxDef(k)))}">${k}</span>`).join("") + noteChip;
+    ? `<button type="button" class="fx fx-note${note ? " on" : ""}" data-note="${ho}" title="${note ? esc("HO補正: " + note) : "HO補正を書く"}" aria-label="HO補正">補</button>` : gap.replace('fx-gap"', 'fx-gap fx-note"');
+  if(!state.edit) return FX_DEFS.map(f => on.includes(f.k) ? `<span class="fx on fx-${f.k}" style="${fxStyle(f.k)}" title="${esc(fxTip(f))}">${f.k}</span>` : gap).join("") + noteChip;
   return FX_DEFS.map(f => { const a = on.includes(f.k); return `<button type="button" class="fx fx-${f.k}${a ? " on" : ""}" style="${fxStyle(f.k)}" data-fx="${f.k}" data-ho="${ho}" aria-pressed="${a}" title="${esc(fxTip(f))}(押すと${a ? "外す" : "付ける"})">${f.k}</button>`; }).join("") + noteChip;
 }
 /* HO補正: 「補」を押すと詳細のモーダル。編集モードでは書き込み・外す、それ以外は読むだけ(カーソルを乗せても全文が出る) */
@@ -1716,7 +1717,7 @@ if(document.fonts && document.fonts.ready) document.fonts.ready.then(freezeTable
 let downInField = false;
 document.addEventListener("pointerdown", e => { downInField = !!(e.target.closest && e.target.closest("input, textarea, select, .lvc")); }, true);
 $("#main").addEventListener("click", e => {
-  if(e.target.closest(".lvc") || downInField) return;       // 入力欄の操作ではモーダルを開かない
+  if(e.target.closest(".lvc, button.fx") || downInField) return;   // 入力欄や付与・補の操作ではキャラのモーダルを開かない
   const hs = e.target.closest("[data-hsort]");
   if(hs){ state.hSort = hs.dataset.hsort; render(); return; }
   const hf = e.target.closest("[data-hsel]");
