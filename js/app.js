@@ -114,7 +114,7 @@ async function initFirebase(){
     fs.onSnapshot(fs.collection(db, "reports"), snap => {
       rpError = false;
       reports = snap.docs.map(q => { const x = q.data({ serverTimestamps:"estimate" }), ms = t => (t && t.toMillis) ? t.toMillis() : null;
-        return { id:q.id, ho:x.ho | 0, cat:x.cat || "", text:x.text || "", name:x.name || "", imgs:cleanImgs(x.imgs, 3), done:!!x.done, at:ms(x.createdAt) ?? Date.now(), doneAt:ms(x.doneAt) }; });
+        return { id:q.id, ho:x.ho | 0, cat:x.cat || "", text:x.text || "", name:x.name || "", imgs:cleanImgs(x.imgs, 3), done:!!x.done, at:ms(x.createdAt) ?? Date.now(), doneAt:ms(x.doneAt), reply:typeof x.reply === "string" ? x.reply.slice(0, 500) : "" }; });
       drawReports();
     }, () => { rpError = true; drawReports(); });
     fs.onSnapshot(fs.collection(db, "profiles"), snap => {
@@ -163,7 +163,8 @@ document.addEventListener("change", e => {
 document.addEventListener("keydown", e => { if(e.key === "Enter" && e.target.dataset && e.target.dataset.lv && e.target.type === "text") e.target.blur(); });
 
 /* ===== 不具合報告 =====
-   保存先: reports/<自動ID> = { ho(0=全体), cat, text, name, done, createdAt, doneAt }
+   保存先: reports/<自動ID> = { ho(0=全体), cat, text, name, imgs, done, createdAt, doneAt, reply }
+   reply = 修正済みにするときに管理者が書く対応コメント(任意・あとから編集できる)
    「修正済み」は一方通行(未対応→修正済みのみ)。戻すときはFirebaseコンソールで done を false に直す */
 const RP_KEY = "roado-reports-v1", RP_NAME = "roado-rpname-v1";
 const ADMIN_LIST = (() => { try { return typeof ADMIN_UIDS !== "undefined" && Array.isArray(ADMIN_UIDS) ? ADMIN_UIDS : []; } catch(e){ return []; } })();   // 管理者ID(firebase-config.js の ADMIN_UIDS)
@@ -203,13 +204,29 @@ async function addReport(r){
     persistReports(); drawReports();
   }
 }
-async function markReportDone(id){
+async function markReportDone(id, reply){
   if(liveMode === "firestore" && fbCtx){
-    await fbCtx.fs.updateDoc(fbCtx.fs.doc(fbCtx.db, "reports", id), { done:true, doneAt:fbCtx.fs.serverTimestamp() });
+    await fbCtx.fs.updateDoc(fbCtx.fs.doc(fbCtx.db, "reports", id), { done:true, doneAt:fbCtx.fs.serverTimestamp(), reply });
   } else {
     const x = reports.find(y => y.id === id);
-    if(x){ x.done = true; x.doneAt = Date.now(); persistReports(); drawReports(); }
+    if(x){ x.done = true; x.doneAt = Date.now(); x.reply = reply; persistReports(); drawReports(); }
   }
+}
+async function saveReportReply(id, reply){                   // 修正済みの報告のコメントだけを書き直す
+  if(liveMode === "firestore" && fbCtx){
+    await fbCtx.fs.updateDoc(fbCtx.fs.doc(fbCtx.db, "reports", id), { reply });
+  } else {
+    const x = reports.find(y => y.id === id);
+    if(x){ x.reply = reply; persistReports(); drawReports(); }
+  }
+}
+let rpForm = null;                                           // 開いている対応コメント欄 { id, mode:"done"|"edit", text }
+function rpFormHtml(r){
+  const done = rpForm.mode === "done";
+  return `<div class="rp-reply-f">
+    <textarea id="rp-reply" maxlength="500" rows="3" placeholder="${done ? "対応内容(任意)。例: 修正しました。ご報告ありがとうございます" : "対応コメント"}">${esc(rpForm.text)}</textarea>
+    <div class="rp-reply-act"><button class="btn rp-send" data-rpsave="${esc(r.id)}">${done ? "修正済みにする" : "保存"}</button><button class="btn" data-rpcancel>やめる</button><span class="rp-reply-msg" id="rp-reply-msg"></span></div>
+  </div>`;
 }
 const fmtTime = ms => { if(!ms) return ""; const t = new Date(ms), z = n => String(n).padStart(2, "0"); return (t.getMonth() + 1) + "/" + t.getDate() + " " + z(t.getHours()) + ":" + z(t.getMinutes()); };
 function reportCard(r, done){
@@ -220,10 +237,14 @@ function reportCard(r, done){
     <div class="rp-head"><span class="rp-ho">${esc(who)}</span><span class="rp-cat">${esc(r.cat)}</span><span class="rp-meta">${esc(r.name || "名無し")} ・ ${fmtTime(r.at)}</span></div>
     <p class="rp-text">${esc(r.text)}</p>
     ${imgsHtml(r.imgs)}
-    ${done ? `<div class="rp-ok">✓ 修正済み ${fmtTime(r.doneAt)}</div>` : isAdmin() ? `<button class="btn rp-btn" data-rdone="${esc(r.id)}">修正済みにする</button>` : ""}
+    ${done ? `<div class="rp-ok">✓ 修正済み ${fmtTime(r.doneAt)}${isAdmin() && !(rpForm && rpForm.id === r.id) ? `<button class="lnk rp-redit" data-rpedit="${esc(r.id)}">${r.reply ? "コメントを編集" : "コメントを書く"}</button>` : ""}</div>` : ""}
+    ${done && r.reply && !(rpForm && rpForm.id === r.id) ? `<div class="rp-reply"><span class="rp-reply-h">運営より</span><p>${esc(r.reply)}</p></div>` : ""}
+    ${rpForm && rpForm.id === r.id && isAdmin() ? rpFormHtml(r) : !done && isAdmin() ? `<button class="btn rp-btn" data-rdone="${esc(r.id)}">修正済みにする</button>` : ""}
   </article>`;
 }
 function drawReports(){
+  const ta = document.getElementById("rp-reply"); if(ta && rpForm) rpForm.text = ta.value;
+  const hadFocus = ta && document.activeElement === ta;
   const open = reports.filter(r => !r.done).sort((a, b) => b.at - a.at);
   const done = reports.filter(r => r.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
   const b = document.getElementById("rbadge"); if(b){ b.textContent = open.length; b.hidden = !open.length; }
@@ -232,6 +253,8 @@ function drawReports(){
   document.getElementById("rp-done").innerHTML = done.length ? done.map(r => reportCard(r, true)).join("") : '<div class="rp-empty">まだありません</div>';
   document.getElementById("rp-n-open").textContent = open.length;
   document.getElementById("rp-n-done").textContent = done.length;
+  if(rpForm && !reports.some(r => r.id === rpForm.id)) rpForm = null;
+  if(hadFocus){ const n = document.getElementById("rp-reply"); if(n){ n.focus(); n.selectionStart = n.selectionEnd = n.value.length; } }
   const er = document.getElementById("rp-err"); if(er) er.hidden = !rpError;
   const idl = document.getElementById("rp-uid");
   if(idl){
@@ -287,15 +310,22 @@ document.addEventListener("click", async e => {
     setTimeout(() => { const m = document.getElementById("rp-msg"); if(m) m.textContent = ""; }, 5000);
     return;
   }
-  const dn = t.closest && t.closest("[data-rdone]");
-  if(dn){
-    if(!dn.dataset.armed){                          // 1回目: 確認表示(誤タップ防止) / 2回目: 確定
-      dn.dataset.armed = "1"; dn.textContent = "もう一度押すと修正済みになります"; dn.classList.add("armed");
-      setTimeout(() => { if(dn.isConnected){ delete dn.dataset.armed; dn.textContent = "修正済みにする"; dn.classList.remove("armed"); } }, 4000);
-      return;
+  const dn = t.closest && t.closest("[data-rdone]");          // 「修正済みにする」→ コメント欄を開く(欄の「修正済みにする」で確定)
+  if(dn){ rpForm = { id:dn.dataset.rdone, mode:"done", text:"" }; drawReports(); const n = document.getElementById("rp-reply"); if(n) n.focus(); return; }
+  const ed = t.closest && t.closest("[data-rpedit]");
+  if(ed){ const r = reports.find(x => x.id === ed.dataset.rpedit); rpForm = { id:ed.dataset.rpedit, mode:"edit", text:r ? r.reply : "" }; drawReports(); const n = document.getElementById("rp-reply"); if(n) n.focus(); return; }
+  if(t.closest && t.closest("[data-rpcancel]")){ rpForm = null; drawReports(); return; }
+  const sv = t.closest && t.closest("[data-rpsave]");
+  if(sv && rpForm){
+    const text = (document.getElementById("rp-reply").value || "").trim().slice(0, 500), f = rpForm;
+    sv.disabled = true;
+    try {
+      if(f.mode === "done") await markReportDone(f.id, text); else await saveReportReply(f.id, text);
+      rpForm = null; drawReports();
+    } catch(err){
+      sv.disabled = false;
+      const m = document.getElementById("rp-reply-msg"); if(m) m.textContent = "保存できませんでした(Firestoreのルールを確認してください)";
     }
-    dn.disabled = true;
-    try { await markReportDone(dn.dataset.rdone); } catch(err){ dn.disabled = false; dn.textContent = "失敗しました(もう一度)"; delete dn.dataset.armed; }
   }
 });
 
@@ -430,6 +460,13 @@ document.addEventListener("click", e => {
 });
 /* 立ち絵の差し替え(キャラの詳細の「画像を差し替え」): アップロードした画像のURLを characters/HO<番号> の img に保存する */
 let ptBusy = false, ptMsg = "";
+async function savePortrait(ho, img){                        // 保存できたことを確かめてから画面に反映する(ルール未設定などで弾かれたらエラーを出す)
+  if(useFs()){
+    try { await fbCtx.fs.setDoc(fbCtx.fs.doc(fbCtx.db, "characters", "HO" + ho), { img, updatedAt:fbCtx.fs.serverTimestamp() }, { merge:true }); }
+    catch(e){ throw new Error("保存できませんでした(Firestoreのルールを確認してください)"); }
+    setLive(ho, { img }, true);
+  } else setLive(ho, { img });
+}
 function drawPortraitBtns(){
   const box = document.getElementById("m-pt"); if(!box || openHo === null) return;
   const ok = canUpload(), cur = liveOf(openHo).img;
@@ -446,7 +483,7 @@ document.addEventListener("change", async e => {
   try {
     const url = await uploadImage(f, "portrait");
     const old = liveOf(ho).img;
-    setLive(ho, { img:url });
+    try { await savePortrait(ho, url); } catch(x){ deleteImage(url); throw x; }   // 保存に失敗したら上げた画像も消す
     if(old) deleteImage(old);                                 // 自分で上げた古い画像なら消える(ほかの人の画像は残る)
     ptBusy = false; ptNote("差し替えました");
   } catch(x){ ptBusy = false; ptNote(x.message); }
@@ -454,9 +491,7 @@ document.addEventListener("change", async e => {
 function resetPortrait(){
   const ho = openHo; if(ho === null) return;
   const old = liveOf(ho).img; if(!old) return;
-  setLive(ho, { img:null });
-  deleteImage(old);
-  ptNote("元の画像に戻しました");
+  savePortrait(ho, null).then(() => { deleteImage(old); ptNote("元の画像に戻しました"); }, x => ptNote(x.message));
 }
 /* 投稿などに付いた画像の表示と、押したときの拡大表示 */
 function imgsHtml(list){

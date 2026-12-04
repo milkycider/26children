@@ -285,7 +285,15 @@ body[data-page="reports"] .controls, body[data-page="reports"] .count{display:no
 .rp-btn{margin-top:8px; font-size:12px}
 .btn.rp-btn.armed{background:#d6453d; border-color:#d6453d; color:#fff}
 .rp-ok{margin-top:6px; font-size:12px; color:#1a7f4b}
-.rp.done{background:#f4f8fa; border-left-color:#b8cdd6; pointer-events:none; user-select:text}
+.rp-redit{margin-left:10px; font-size:12px}
+.rp-reply{margin-top:6px; padding:8px 10px; border-radius:8px; background:#eef8f2; border:1px solid #cfe9da}
+.rp-reply-h{display:inline-block; font-size:11px; font-weight:700; color:#1a7f4b; margin-bottom:2px}
+.rp-reply p{margin:0; font-size:13px; white-space:pre-wrap; word-break:break-word}
+.rp-reply-f{margin-top:8px}
+.rp-reply-f textarea{width:100%; box-sizing:border-box}
+.rp-reply-act{display:flex; align-items:center; gap:8px; margin-top:6px; flex-wrap:wrap}
+.rp-reply-msg{font-size:12px; color:#d6453d}
+.rp.done{background:#f4f8fa; border-left-color:#b8cdd6; user-select:text}
 .rp.done .rp-text, .rp.done .rp-ho{color:var(--muted)}
 .rp-empty{color:var(--muted); font-size:13px; padding:6px 2px}
 .modal .nav .m-acts{margin:0 auto; display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:6px}
