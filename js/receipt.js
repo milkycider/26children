@@ -1,0 +1,604 @@
+/* ===== 戦闘レシート =====
+   戦闘ごとに、ラウンドの処理(1行動 = 1カウント)を全部書き出したもの。DB接続中は全員で同じものを見て書き込める
+   (戦闘の削除だけは管理者)。画面の部品は #rcp(ページ本体)と #rcp-modals(入力・読み込みなどの窓)に作る */
+(function(){
+const ROOT_HTML = "\n\n  <div class=\"rx-card\">\n    <div class=\"row\">\n      <select id=\"bsel\" class=\"bsel\" aria-label=\"戦闘を選ぶ\"></select>\n      <button class=\"rx-btn rx-sm\" id=\"b-new\">＋ 新しい戦闘</button>\n      <button class=\"rx-btn rx-sm\" id=\"b-ren\">名前を変える</button>\n      <span class=\"sp\"></span>\n      <button class=\"rx-btn rx-sm\" id=\"b-rpl\">表記の一括置換</button>\n      <button class=\"rx-btn rx-sm\" id=\"b-face\">顔の位置</button>\n      <button class=\"rx-btn rx-sm\" id=\"b-imp\">読み込み</button>\n      <button class=\"rx-btn rx-sm\" id=\"b-exp\">書き出し</button>\n      <button class=\"rx-btn rx-sm danger\" id=\"b-del\">この戦闘を削除</button>\n    </div>\n    <div class=\"rx-tabs\" id=\"tabs\"></div>\n    <div class=\"flt\" id=\"flt\">\n      <select id=\"f-who\" aria-label=\"行動した人で絞り込み\"></select>\n      <button class=\"rx-chip\" data-fr=\"C\" aria-pressed=\"false\">C のみ</button>\n      <button class=\"rx-chip\" data-fr=\"F\" aria-pressed=\"false\">F のみ</button>\n      <button class=\"rx-chip\" id=\"f-sub\" aria-pressed=\"true\">割り込みも表示</button>\n      <button class=\"rx-chip\" id=\"f-face\" aria-pressed=\"true\">顔を表示</button>\n      <input type=\"text\" id=\"f-q\" placeholder=\"行動・対象・備考を検索\" style=\"min-width:180px\">\n      <span class=\"sp\"></span>\n      <span class=\"sum\" id=\"sum\"></span>\n    </div>\n  </div>\n\n  <div class=\"tw rdrag\"><table>\n    <thead><tr><th>#</th><th>DEX</th><th>行動者</th><th>移動</th><th>MP</th><th>行動</th><th>出目</th><th>成否</th><th>対象</th><th>備考</th></tr></thead>\n    <tbody id=\"tb\"></tbody>\n  </table></div>\n  <div class=\"row\" style=\"margin-top:10px\" id=\"addbar\">\n    <button class=\"rx-btn pri\" id=\"b-add\">＋ カウントを記録</button>\n    <span class=\"hint\">1行動 = 1カウント。枠を作ったラウンドは、空いた枠から順に入力できます。行を押すと直せます。</span>\n  </div>\n";
+const MODAL_HTML = "<!-- 1カウントの入力 -->\n<div class=\"ed\" id=\"ed\" hidden><form id=\"edf\" autocomplete=\"off\">\n  <h2 id=\"ed-t\">カウントを記録</h2>\n  <div class=\"g\">\n    <label class=\"c3\">行動者\n      <select id=\"e-who\"></select>\n    </label>\n    <label class=\"c3\" id=\"e-namew\">名前(敵・NPC・イベントなど)\n      <input type=\"text\" id=\"e-name\" list=\"dl-names\" placeholder=\"例: 船員A1 / 砲台2 / イベント\">\n    </label>\n    <label class=\"c2\">DEX<input type=\"text\" id=\"e-dex\" inputmode=\"decimal\" placeholder=\"例: 14.31 / ?\"></label>\n    <label class=\"c2\">移動 前<input type=\"text\" id=\"e-from\" placeholder=\"例: K12\"></label>\n    <label class=\"c2\">移動 後<input type=\"text\" id=\"e-to\" placeholder=\"動かないなら空\"></label>\n    <label class=\"c2\">MP消費<input type=\"number\" id=\"e-mp\" min=\"0\" max=\"99\" inputmode=\"numeric\"></label>\n    <div class=\"c4 tgtw\"><label for=\"e-act\" class=\"hint\">行動</label>\n      <div class=\"tgt-in\"><input type=\"text\" id=\"e-act\" placeholder=\"例: HO：攻撃バフ / 投擲(押すと選べます)\" autocomplete=\"off\"><button type=\"button\" class=\"tgt-tg\" id=\"act-tg\" aria-label=\"行動を選ぶ\" aria-expanded=\"false\">▼</button></div>\n      <div class=\"tgt-pn\" id=\"act-pn\" hidden>\n        <div class=\"tgt-h\" id=\"act-h0\"></div><div class=\"tgt-ch\" id=\"act-ab\"></div>\n        <div class=\"tgt-h\" id=\"act-h1\">この人がよく使う行動</div><div class=\"tgt-ch\" id=\"act-me\"></div>\n        <div class=\"tgt-h\">共通の行動</div><div class=\"tgt-ch\" id=\"act-all\"></div>\n        <div class=\"hint\" style=\"margin-top:6px\">ここにない行動は、そのまま入力してください</div>\n      </div>\n      <span class=\"ab-line\" id=\"ab-line\"></span></div>\n    <label class=\"c2\">出目<input type=\"number\" id=\"e-roll\" min=\"1\" max=\"100\" inputmode=\"numeric\" placeholder=\"1〜100\"></label>\n    <div class=\"c4\"><div class=\"hint\" style=\"margin-bottom:3px\">成否</div>\n      <div class=\"rbs\" id=\"e-res\">\n        <button type=\"button\" class=\"o\" data-r=\"o\">〇</button><button type=\"button\" class=\"x\" data-r=\"x\">✕</button><button type=\"button\" class=\"C\" data-r=\"C\">C</button><button type=\"button\" class=\"F\" data-r=\"F\">F</button><button type=\"button\" class=\"n\" data-r=\"\">なし</button>\n      </div><div class=\"hint\" id=\"res-hint\"></div></div>\n    <div class=\"c6 tgtw\"><label for=\"e-tgt\" class=\"hint\">対象</label>\n      <div class=\"tgt-in\"><input type=\"text\" id=\"e-tgt\" placeholder=\"例: Vivian、Ira / 船員A5(押すと選べます)\" autocomplete=\"off\"><button type=\"button\" class=\"tgt-tg\" id=\"tgt-tg\" aria-label=\"対象を選ぶ\" aria-expanded=\"false\">▼</button></div>\n      <div class=\"tgt-pn\" id=\"tgt-pn\" hidden>\n        <input type=\"text\" id=\"tgt-q\" placeholder=\"名前で絞り込み\">\n        <div class=\"tgt-h\">頭文字(HO)  …「→」で「I→O」のようにつなげられます</div><div class=\"tgt-ch ini\" id=\"tgt-ho\"></div>\n        <div class=\"tgt-h\">探索者(名前)</div><div class=\"tgt-ch\" id=\"tgt-pc\"></div>\n        <div class=\"tgt-h\">敵・NPC(この戦闘に出てきた名前)</div><div class=\"tgt-ch\" id=\"tgt-en\"></div>\n        <div class=\"hint\">押すと「、」区切りで足されます。もう一度押すと外れます。ここにない名前は、上の欄に直接書けます。</div>\n      </div></div>\n    <label class=\"c6\">備考<textarea id=\"e-note\" rows=\"2\" placeholder=\"ダメージ・回避・SAN・割り込みなど、自由に\"></textarea></label>\n    <label class=\"chk c6\"><input type=\"checkbox\" id=\"e-sub\"> 割り込み・追加行動(前の行動にぶら下げて表示)</label>\n  </div>\n  <div class=\"edact\">\n    <button type=\"submit\" class=\"rx-btn pri\" id=\"e-save\">保存して次へ</button>\n    <button type=\"button\" class=\"rx-btn\" id=\"e-save1\">保存して閉じる</button>\n    <button type=\"button\" class=\"rx-btn\" id=\"e-cancel\">やめる</button>\n    <span class=\"sp\"></span>\n    <button type=\"button\" class=\"rx-btn rx-sm\" id=\"e-up\" title=\"1つ上へ\">↑</button>\n    <button type=\"button\" class=\"rx-btn rx-sm\" id=\"e-down\" title=\"1つ下へ\">↓</button>\n    <button type=\"button\" class=\"rx-btn rx-sm\" id=\"e-ins\" title=\"この行の上に新しいカウントを入れる\">上に挿入</button>\n    <button type=\"button\" class=\"rx-btn rx-sm\" id=\"e-insub\" title=\"この行のすぐ下に、割り込み・追加行動を入れる\">下に割り込み</button>\n    <button type=\"button\" class=\"rx-btn rx-sm danger\" id=\"e-del\">削除</button>\n  </div>\n</form></div>\n\n<!-- 読み込み -->\n<div class=\"ed\" id=\"imp\" hidden><form id=\"impf\" class=\"imp\">\n  <h2>読み込み</h2>\n  <p class=\"hint\">書き出したファイル(.json)を選ぶか、スプレッドシートのレシートを「◆1R」の行から最後まで選んでコピーし、下に貼り付けてください。</p>\n  <div class=\"row\"><input type=\"file\" id=\"imp-file\" accept=\".json,application/json\"></div>\n  <textarea id=\"imp-text\" placeholder=\"ここに貼り付け\"></textarea>\n  <div class=\"row\" style=\"margin-top:8px\"><label class=\"hint\">貼り付けた戦闘の名前 <input type=\"text\" id=\"imp-title\" placeholder=\"例: レシート④(○○)\"></label></div>\n  <div class=\"edact\"><button type=\"submit\" class=\"rx-btn pri\">読み込む</button><button type=\"button\" class=\"rx-btn\" id=\"imp-cancel\">やめる</button><span class=\"hint\" id=\"imp-msg\"></span></div>\n</form></div>\n\n<!-- 能力の説明 -->\n<div class=\"ed\" id=\"ab\" hidden><form onsubmit=\"return false\"><div id=\"ab-body\"></div><div class=\"edact\"><button type=\"button\" class=\"rx-btn pri\" id=\"ab-close\">閉じる</button></div></form></div>\n\n<!-- 顔の位置の調整 -->\n<div class=\"ed\" id=\"fc\" hidden><form id=\"fcf\" onsubmit=\"return false\">\n  <h2>顔の位置</h2>\n  <p class=\"hint\">立ち絵の<b>目と目の間</b>あたりを押してください。「顔の大きさ」は、立ち絵の幅に対する顔の幅です(大きくすると、背景の顔が小さく映ります)。直した値はこの端末に保存されます。</p>\n  <div class=\"row\"><select id=\"fc-ho\"></select><label class=\"hint\">顔の大きさ <input type=\"range\" id=\"fc-w\" min=\"0.06\" max=\"0.8\" step=\"0.01\"></label><span class=\"hint\" id=\"fc-v\"></span></div>\n  <div class=\"fc-wrap\"><div class=\"fc-pic\" id=\"fc-pic\"><img id=\"fc-img\" alt=\"\" referrerpolicy=\"no-referrer\"><span class=\"fc-x\" id=\"fc-x\"></span></div>\n    <div class=\"tw\" style=\"margin:0; max-height:none\"><table><tbody id=\"fc-prev\"></tbody></table></div></div>\n  <div class=\"edact\"><button type=\"button\" class=\"rx-btn pri\" id=\"fc-close\">閉じる</button><button type=\"button\" class=\"rx-btn\" id=\"fc-reset\">このHOを元に戻す</button><span class=\"sp\"></span><button type=\"button\" class=\"rx-btn rx-sm\" id=\"fc-copy\">全員の値をコピー</button></div>\n</form></div>\n\n<!-- 新しいラウンド -->\n<div class=\"ed\" id=\"nr\" hidden><form id=\"nrf\">\n  <h2 id=\"nr-t\">新しいラウンド</h2>\n  <p class=\"hint\">前のラウンドの順番(DEX順の通常行動)で、空の枠を先に作っておけます。移動の「前」には、前のラウンドの位置が入ります。</p>\n  <div class=\"edact\"><button type=\"button\" class=\"rx-btn pri\" id=\"nr-copy\">前のラウンドの順番で枠を作る</button><button type=\"button\" class=\"rx-btn\" id=\"nr-empty\">空のまま始める</button><button type=\"button\" class=\"rx-btn\" id=\"nr-cancel\">やめる</button></div>\n</form></div>\n\n<datalist id=\"dl-names\"></datalist>\n\n\n<!-- 表記の一括置換 -->\n<div class=\"ed\" id=\"rpl\" hidden><form id=\"rplf\" autocomplete=\"off\">\n  <h2>表記の一括置換</h2>\n  <p class=\"hint\">書き間違いや呼び方のゆれ(例: 村人 → 村民)を、まとめて置き換えます。文字の一部が同じものも置き換わります。</p>\n  <div class=\"g\">\n    <label class=\"c3\">置き換える前<input type=\"text\" id=\"rpl-a\" placeholder=\"例: 村人\"></label>\n    <label class=\"c3\">置き換えた後<input type=\"text\" id=\"rpl-b\" placeholder=\"例: 村民\"></label>\n    <div class=\"c6\"><div class=\"hint\" style=\"margin-bottom:3px\">置き換える場所</div><div class=\"rpl-ck\">\n      <label class=\"chk\"><input type=\"checkbox\" data-rplf=\"name\" checked> 行動者の名前(敵・NPC)</label>\n      <label class=\"chk\"><input type=\"checkbox\" data-rplf=\"act\" checked> 行動</label>\n      <label class=\"chk\"><input type=\"checkbox\" data-rplf=\"tgt\" checked> 対象</label>\n      <label class=\"chk\"><input type=\"checkbox\" data-rplf=\"note\" checked> 備考</label></div></div>\n    <div class=\"c6\"><div class=\"hint\" style=\"margin-bottom:3px\">範囲</div><div class=\"rpl-ck\">\n      <label class=\"chk\"><input type=\"radio\" name=\"rpl-s\" value=\"cur\" checked> この戦闘だけ</label>\n      <label class=\"chk\"><input type=\"radio\" name=\"rpl-s\" value=\"all\"> すべての戦闘</label></div></div>\n  </div>\n  <p class=\"rpl-n\" id=\"rpl-n\"></p>\n  <div class=\"edact\"><button type=\"submit\" class=\"rx-btn pri\" id=\"rpl-go\" disabled>置き換える</button><button type=\"button\" class=\"rx-btn\" id=\"rpl-cancel\">やめる</button></div>\n</form></div>\n";
+{ const s = document.createElement("section"); s.id = "rcp"; s.hidden = true; s.innerHTML = ROOT_HTML; document.getElementById("main").after(s);
+  const m = document.createElement("div"); m.id = "rcp-modals"; m.innerHTML = MODAL_HTML; document.body.appendChild(m); }
+
+/* ===== HO(ポータルの data.js から必要な所だけ) ===== */
+const HO = [{"ho":1,"en":"Actor","pc":"Albert","hex":"#ea5550"},{"ho":2,"en":"Bash","pc":"Bacchus","hex":"#222222"},{"ho":3,"en":"Crescendo","pc":"Charlotte","hex":"#ffedab"},{"ho":4,"en":"Dedicate","pc":"Diamond","hex":"#FF6438"},{"ho":5,"en":"Eye","pc":"Effy","hex":"#b97583"},{"ho":6,"en":"Fool","pc":"Felici","hex":"#ffce94"},{"ho":7,"en":"Gravity","pc":"Greg","hex":"#162052"},{"ho":8,"en":"Hero","pc":"Harold","hex":"#dc143c"},{"ho":9,"en":"Invictus","pc":"Ira","hex":"#1766AB"},{"ho":10,"en":"Joker","pc":"Jade","hex":"#8DE5B4"},{"ho":11,"en":"Knife","pc":"Kay","hex":"#6a5acd"},{"ho":12,"en":"Love","pc":"Lucette","hex":"#c70067"},{"ho":13,"en":"Mad","pc":"Merlin","hex":"#426AB3"},{"ho":14,"en":"Null","pc":"Noreen","hex":"#ee82ee"},{"ho":15,"en":"Ominous","pc":"O'Bannon","hex":"#af6ef1"},{"ho":16,"en":"Period","pc":"Peridot","hex":"#A9C52A"},{"ho":17,"en":"Quit","pc":"Quince","hex":"#6b2b59"},{"ho":18,"en":"Rally","pc":"Reef","hex":"#D8E7F3"},{"ho":19,"en":"Stardust","pc":"Stella","hex":"#FCF16E"},{"ho":20,"en":"Treasure","pc":"Tiffany","hex":"#81CAC4"},{"ho":21,"en":"Unbalance","pc":"Unim","hex":"#8AC75A"},{"ho":22,"en":"Vortex","pc":"Vivian","hex":"#26a69a"},{"ho":23,"en":"Wyrm","pc":"Wawa","hex":"#b57a6e"},{"ho":24,"en":"Xerography","pc":"Xenon","hex":"#387d39"},{"ho":25,"en":"Yoke","pc":"Yunon","hex":"#f38181"},{"ho":26,"en":"Zombi","pc":"Zimelia","hex":"#ff00ff"}];
+const hoOf = n => HO.find(h => h.ho === n);
+/* HOの能力(公開HO)。本番ではポータルの data.js か content.js に持たせる */
+const ABIL = {"1": {"title": "Actor/アクター　俳優", "skill": "《芸術(演劇)》", "turn": "無し", "range": "自分", "pre": "", "text": "SANc後、成否問わず《芸術(演劇)》に成功することで自身のSAN減少値を半減(切り捨て)する。最低値は1。\n上記《芸術(演劇)》を使用した戦闘直前/戦闘中且つ、消費SANが1～4の場合のみ、消費SANと同数を〇として獲得する。\n※〇については「◇決定的成功/致命的失敗(攻撃/回避以外)」を参照。"}, "2": {"title": "Bash/バッシュ　大騒ぎ", "skill": "《他の言語(動物言語)》", "turn": "有り/動物を呼ぶor攻撃するorダメージ軽減のいずれか。", "range": "5マス", "pre": "特徴表固定：動物に嫌われる以外の中から選択", "text": "《他の言語(動物言語)》に成功することで周囲にいる動物を1d10匹引き寄せることが出来る。\n次Rからは、上記同様動物を呼ぶか、攻撃を行うか、ダメージ軽減のいずれかを選択することができる。\n攻撃の場合は5マス以内の敵へn(動物の数)*1のダメージ値を与える。\nダメージ軽減の場合は、5マス以内にいる探索者の誰かが《回避》に失敗した際、《他の言語(動物言語)》を振ることでn(動物の数)*1の軽減を行うことができる。軽減は任意の数を選択できるが、その分の動物はその場から去ってしまう。軽減の場合、R中の回数制限はないが軽減を選択したRでは他の行動ができない。\n特徴表動物に嫌われるの探索者を庇う場合は《他の言語(動物言語)/2》となる。\n戦闘が終わると動物の数はリセットされる。"}, "3": {"title": "Crescendo/クレッシェンド　次第に強く", "skill": "《芸術(歌唱)》", "turn": "有り", "range": "無制限", "pre": "", "text": "《芸術(歌唱)》に成功することで1d3消費MPの人数分、対象の現在HPもしくは現在MPを2倍にする。上限は超えない。\nHPかMPかは対象を決めた後に共通のものとして選択する。\n例：消費MP2でHOA(HP5/HP上限11)とHOB(HP13/HP上限14)を選択。HPを選択した場合HOAがHP10、HOBはHP14まで回復。"}, "4": {"title": "Dedicate/デディケート　献身する", "skill": "《ナビゲート》", "turn": "無し", "range": "無制限", "pre": "", "text": "《庇う》の範囲の制限が無くなり、《庇う》を《ナビゲート》で代替判定することができ、MP消費1d3と同数分のダメージ軽減を行う。\n能力を使用し《庇う》に成功した場合、庇った探索者の隣に移動する。気絶またはHP0になっていなければ、《反撃》が可能。\n※元から隣にいる探索者を通常の《庇う》で助けた場合、能力ではないため1d3のMPを消費しなくて良いが《反撃》は行えない。"}, "5": {"title": "Eye/アイ　目", "skill": "《目星》", "turn": "有り", "range": "無制限", "pre": "特徴表固定：眼鏡をかけている", "text": "《目星》に成功することで、MP消費1d3と同じ数の対象のステータスを開示。また、開示された敵は決定的成功を出しても通常成功の扱いとなる。"}, "6": {"title": "Fool/フール　愚か者", "skill": "《心理学》", "turn": "有り", "range": "無制限", "pre": "", "text": "《心理学》に成功することでMP消費1d3と同数の味方に《机上の空論》を付与。\n\n・《机上の空論》\n付与された探索者が敵を攻撃した際、付与された探索者が追加で《幸運/4》に成功することでダメージを2倍にする。\nこの《幸運/4》で致命的失敗を出した際もしくは、一度効果が発動した際に該当探索者に付与された《机上の空論》は解除される。\n解除されるまでシナリオ中は永続。"}, "7": {"title": "Gravity/グラビティ　重力", "skill": "《物理学》", "turn": "有り", "range": "無制限", "pre": "", "text": "《物理学》に成功することで、MP消費1d3と同じ数の対象の1R移動不可。\nもしくは、MP消費1d3と同じ数の味方の1R中の移動範囲を1マス拡張+斜め移動を可能にする。"}, "8": {"title": "Hero/ヒーロー　英雄", "skill": "《肉体戦闘技能》", "turn": "無し", "range": "タッチ", "pre": "", "text": "《肉体戦闘技能》によるダメージを出した際に、MP消費1d3*2のダメージ追加。(対象よりSIZが大きい場合は1d3*3のダメージ追加になる。)\n更に《肉体戦闘技能》を《応急手当》もしくは《医学》として扱える。\n※《応急手当》もしくは《医学》を所持している場合《肉体戦闘技能》との組み合わせロールで、《医学》《応急手当》組み合わせロールと同じ扱いとして回復値を算出することができる。"}, "9": {"title": "Invictus/インヴィクタス　負けざる者", "skill": "《医学》", "turn": "無し", "range": "自分", "pre": "", "text": "自身がショックロールもしくは自動気絶範囲、HP0以下になった場合、《医学》を判定できる。\n《医学》に成功した場合、即座にHPが1回復し気絶を免れる。HPが0以下の場合はHP1の状態で気絶を回避する。\n自身以外の探索者がショックロールに失敗した場合や自動気絶、MP0気絶に入った場合も気絶回避処理を行える。(HP回復は無い)\nこの能力はMPコストを支払い続けることで成功するまで振り直しが可能。"}, "10": {"title": "Joker/ジョーカー　切り札", "skill": "《芸術(イカサマ)》", "turn": "有り", "range": "自分", "pre": "", "text": "自身以外のHOのランダムの効果を得る。初回は得たターンから使用可能。各HOで必要な技能は全て70％で戦闘中に使用でき、コストはMP-1d2となる。\n2R目以降は他にも追加で取得するか、取得した効果の内からどれを使用するか(もしくは通常攻撃や回復など)の選択になる。\nまたターン消費のないのものは同戦闘中、使用するという宣言が無くとも発動したままとなり条件を満たした場合に別枠で使用できる。\n取得した能力はシナリオ中永続。"}, "11": {"title": "Knife/ナイフ　刃物", "skill": "《ナイフ》", "turn": "無し", "range": "タッチ", "pre": "", "text": "能力使用宣言後、《ナイフ》による攻撃を成功させた際に対象の装甲を破壊する。装甲の数値から超過分はそのままダメージとして入る。\n装甲が無い場合はMP消費1d3と同じ数のダメージ追加。"}, "12": {"title": "Love/ラヴ　愛", "skill": "《芸術(ダンス)》", "turn": "有り", "range": "無制限", "pre": "", "text": "MP消費1d3と同じ人数のSANを1d5回復。不定の上限は超えない。\n発狂者が1以上回復した場合、直ちに発狂を解除とする。"}, "13": {"title": "Mad/マッド　気が狂った", "skill": "《オカルト》", "turn": "無し", "range": "自分", "pre": "", "text": "最大SAN減少が5以上のSANc時のみ、《オカルト》に成功することで固定で5減らすことが出来る。\n発狂《アイデア》にて失敗した場合、《オカルト》に成功することでSANを追加で1消費し発狂状態へ変更可能。\n発狂中SANc以外の全ての技能判定に-20%ではなく+20%の補正が掛かる。"}, "14": {"title": "Null/ヌル　何もない", "skill": "《夢見》※初期値POW*1", "turn": "有り", "range": "無制限", "pre": "", "text": "《夢見》に成功することで、MP消費1d3と同数の敵の装甲を永続的に無効にする。"}, "15": {"title": "Ominous/オミナス　不吉な", "skill": "《隠す》", "turn": "無し", "range": "無制限", "pre": "", "text": "誰かがSANc以外のダイス判定を80以上の出目で失敗した場合に任意で発動可能。\n直ちに《隠す》を判定し成功した場合、次回から80以上の出目で失敗したMP消費人数分の出目を強制的に成功へと変化させる。致命的失敗にも適応される。\n但し対象のSANが1d3減少する。\n効果が続いている間、この能力は重複しない。"}, "16": {"title": "Period/ピリオド　終止符", "skill": "《歴史》", "turn": "有り", "range": "無制限", "pre": "", "text": "《歴史》に成功することで戦闘終了条件もしくは特殊条件を1つ開示。\n全て開示以降はランダムの敵1体に範囲無制限の10ダメージ。"}, "17": {"title": "Quit/クィット　中止する", "skill": "《言いくるめ》", "turn": "無し", "range": "無制限", "pre": "", "text": "1Rに1回のみ使用可能。\n《言いくるめ》に成功することで、対象1名の1つの行動阻害が可能。\n決定的成功を阻害する場合は2回連続で《言いくるめ》に成功する必要がある。この場合、1回目に成功していても2回目が成功していなければ決定的成功のままの扱いで処理を進める。"}, "18": {"title": "Rally/ラリー　集会", "skill": "《隠れる》", "turn": "有り", "range": "タッチ", "pre": "", "text": "《隠れる》に成功することで消費MP1d3と同じ数のタッチ範囲にいる味方もしくは自身に消費装甲を3点ずつ付与。上限は1人6点まで。削れない限りシナリオ中は永続。"}, "19": {"title": "Stardust/スターダスト　星屑", "skill": "《天文学》", "turn": "有り", "range": "無制限", "pre": "", "text": "対象がSANc以外のダイスを振った後に即時発動が可能。\n《天文学》に成功することでMP-1d3*5の数値分対象の出目を下げることが出来る。R中の回数に制限はなく、1人につき重複してかけることも可能。\n但し先に消費MPを決めておくこと、消費MPが残りMPを上回った場合は失敗としその分のMPは減らさず次の探索者のターンとなる。\n1回でもこの能力を発動していた場合は自身のターンは無くなり、先に自身が行動していた場合はそのR中この能力は使えなくなる。このHOのみ常時ディレイが可能である。マス移動は初回能力発動時に処理する。\n例：MP-2d3消費に変更→結果が5の場合、5*5＝「25」出目を低くさせる。100を出していても75％までの技能なら成功へ変更できる。"}, "20": {"title": "Treasure/トレジャー　宝物", "skill": "《信用》", "turn": "有り", "range": "最前線マスのみ", "pre": "", "text": "《信用》に成功することで最前線マス(初期地点から一番離れている場所)にいる自身含む味方に《宝物》を付与。人数はMP消費1d3と同数だが、最前線にいる人数に関わらずMP消費は一律1d3固定。\n\n・《宝物》\n付与された探索者が《攻撃技能》を50以下の出目で成功した際に発動する。\n算出ダメージに+2。\n重ね掛けは不可で戦闘中は永続する。"}, "21": {"title": "Unbalance/アンバランス　不安定な", "skill": "《生物学》", "turn": "有り", "range": "無制限", "pre": "", "text": "《生物学》に成功することで、MP消費1d3*2を任意3名の味方へそれぞれMP回復。\n例：MP-1d3の結果が2だった場合、3名を選択し全員4ずつ回復する。\n\n但し追加で《幸運》を判定し、失敗した場合は上記の効果も得られるが同時に自身のSANが同じ数減少する。"}, "22": {"title": "Vortex/ヴォルテックス　旋風", "skill": "《旋風》", "turn": "有り", "range": "10マス", "pre": "※戦闘技能　初期値5％", "text": "《旋風》に成功することで、10マス以内にいる敵の中からMP消費1d3と同じ数の対象へ1d10ダメージ。\n装甲により全ての敵に1点も与えられなかった場合は、そのターンで攻撃を与えた相手の装甲を永続で1点破壊する。《回避》で避けられた場合は上記の効果は得られない。\n例：①3体命中→算出ダメージが1点の場合　2体回避成功し1体が装甲で受けたダメージが0になると回避に失敗した1体のみ装甲が1点破壊される。\n　　②3体命中→算出ダメージが1点の場合　1体回避成功し2体が回避失敗。片方が装甲で0ダメージになったが、もう片方が1点のダメージを受けた際には、装甲破壊処理は発生しない。"}, "23": {"title": "Wyrm/ウィルム　龍", "skill": "《逆鱗》", "turn": "無し", "range": "無制限", "pre": "※戦闘技能　初期値5％", "text": "自身がダメージを受けた際に発動できる。気絶やHP0の場合でも発動可能。\n直ちに《逆鱗》を判定し成功することで、自身が受けたダメージ+MP消費1d3*2と同じ数を攻撃してきた対象に与える。\n装甲でダメージが減少した分も込みで反射する。《逆鱗》の後、気絶やHP0でないのなら追加で《反撃》を行える。"}, "24": {"title": "Xerography/ゼログラフィー　複写技術", "skill": "《変装》", "turn": "有り", "range": "無制限", "pre": "", "text": "味方1名の任意の技能値もしくはステータス系(HPorMP)、装甲の内どれか1つを別の味方対象1名に複製する。\nステータス系(HPorMP)を選んだ場合、現在値と上限がそれぞれ変更される。シナリオ中は永続する。\n例：MPを選択　A(現在値10/最大値18)を複製した場合は、B(現在値11/最大値12)→(現在値10/最大値18)となる。"}, "25": {"title": "Yoke/ヨーク　束縛", "skill": "《錯糸(さくし)》", "turn": "有り", "range": "無制限", "pre": "※戦闘技能　初期値5％", "text": "《錯糸》に成功することでMP消費1d3と同じ数の対象の《回避含む戦闘技能》を-10%。\n重ね掛けは2回まで可能(最大-20%のデバフ)で、戦闘中効果が永続する。\n但しMP消費で1を引いた場合のみ一度で-20%のデバフをかけることができる。"}, "26": {"title": "Zombi/ゾンビ　死者蘇生", "skill": "《噛みつき》", "turn": "有り", "range": "タッチ", "pre": "※戦闘技能　初期値25％　ダメージ1d8+DB", "text": "戦闘1R中、《DEX*5》に成功した後《噛みつき》に成功することで《疑似ゾンビ》を付与。この能力で与えるダメージは1d3。\n\n・《疑似ゾンビ》\n付与された対象のHPが0以下になったタイミングで即座に一度だけ蘇生する。\n同じ探索者に重複は不可。2R目以降別の探索者に噛んでいき疑似ゾンビを増やすことが可能。\n付与された探索者は《肉体戦闘技能》及び《近接戦闘技能》で与えるダメージに+1が入る。\nシナリオ中永続だが、探索シーンなどでは指定されたタイミングでしか噛めない。"}};
+const abilTip = ho => { const a = ABIL[ho]; return a ? `${a.title}\n推奨技能: ${a.skill} ／ ターン消費: ${a.turn} ／ 範囲: ${a.range}\n\n${a.text}` : ""; };
+function openAbil(ho){
+  const a = ABIL[ho], h = hoOf(+ho); if(!a) return;
+  document.getElementById("ab-body").innerHTML = `<h2 style="--c:${h.hex}" class="ab-t">HO${ho} ${esc(a.title)}</h2>
+    <div class="ab-m"><span>推奨技能 <b>${esc(a.skill)}</b></span><span>ターン消費 <b>${esc(a.turn)}</b></span><span>範囲 <b>${esc(a.range)}</b></span></div>
+    ${a.pre ? `<p class="hint" style="white-space:pre-wrap">${esc(a.pre)}</p>` : ""}<p class="ab-x">${esc(a.text)}</p>
+    <p class="hint">全HO共通: 能力を使うときはコストとしてMP-1d3を支払う(技能に失敗しても支払う)。</p>`;
+  document.getElementById("ab").hidden = false;
+}
+/* 立ち絵と顔の位置: f = [顔の中心の横%, 縦%, 顔の幅(画像の幅に対する割合)]。本番では data.js の立ち絵の設定に持たせる */
+const FACE = {"1": {"u": "https://h.turbo.ccfolia-cdn.net/users/A0twnaw0g1XBMw98tuuB8iw3oov1/files/ab2ccef25faee35e91c63fe596e7ffdf36759ffc35f10741ea8c26ac8d39f380?t=1792909593421", "f": [47, 40, 0.35]}, "2": {"u": "https://h.turbo.ccfolia-cdn.net/users/8bN61K4scHU3fcd6CjlkXIAtUif1/files/ddf3e893d384c5e31cb59cf0658a54441c707d492953c919eafe16e233f370e6?t=1793114435787", "f": [42, 37, 0.35]}, "3": {"u": "https://h.turbo.ccfolia-cdn.net/users/ylhvK441icQhzaH043oNGYjeVaz2/files/3881c199052d5aeeae82eba549dabe2c8566d83abe1d469caaa29016c86d7c47?t=1793496307038", "f": [38, 40, 0.3]}, "4": {"u": "https://www.23lv.cfbx.jp/roado-up/img/202612/a9391f880cf7ad2677138cb9.webp", "f": [55, 11.5, 0.12]}, "5": {"u": "https://www.23lv.cfbx.jp/roado-up/img/202612/f1bc521bb2f9bce6a619c63d.webp", "f": [54, 54, 0.35]}, "6": {"u": "https://www.23lv.cfbx.jp/roado-up/img/202612/cb686004f73631d777b570fc.webp", "f": [47, 13.4, 0.22]}, "7": {"u": "https://h.turbo.ccfolia-cdn.net/users/a3KkC5k3ZEXngLOoAAxK4gJi8Kv2/files/4c32ab434f9bc4fba777a39c95e572f41a623453bbe30f50d3b3587d04b86501?t=1793494011369", "f": [43, 37, 0.4]}, "8": {"u": "https://www.23lv.cfbx.jp/roado-up/img/202612/3964821fd3b2f30b5f440986.webp", "f": [50, 45, 0.6]}, "9": {"u": "https://h.turbo.ccfolia-cdn.net/users/vpMB0tN9VMSCXJumeqKhyQLV9D83/files/97c9d3ccf3259aa1fcc0531b8da35e78209051cb80baa273154e028079d44a64?t=1793548268093", "f": [60, 13.5, 0.22]}, "10": {"u": "https://h.turbo.ccfolia-cdn.net/users/1ILkVlVG8aT1jss6FNBPqrRBFxa2/files/c9483f0661f4fa2dfe8977d2f9528b571bfb8a0f73851f2e51ced972f6bd13ad?t=1793472163229", "f": [32, 38, 0.35]}, "11": {"u": "https://www.23lv.cfbx.jp/roado-up/img/202612/83c43f7484f3d5657f2a09ca.webp", "f": [50, 45, 0.6]}, "12": {"u": "https://www.23lv.cfbx.jp/roado-up/img/202612/6584ff2408a43436e7a51ee2.webp", "f": [50, 45, 0.6]}, "13": {"u": "https://www.23lv.cfbx.jp/roado-up/img/202612/1e5310c73c20157a5ce0cdac.webp", "f": [50, 45, 0.6]}, "14": {"u": "https://h.turbo.ccfolia-cdn.net/users/GFtC9QilaLcMV5nffWeJgGUAr8N2/files/9a883c1adde255852b6e83500a07bc65ac1624e7d3c79114e482314b35101726?t=1793464537191", "f": [39, 37, 0.32]}, "15": {"u": "https://h.turbo.ccfolia-cdn.net/users/SVIDpHEbVJT2vPtEwJVNE5MYsTC3/files/b2f0a7407ba498c161d144213615a8c9c9513743ffdfd6387eede94267b3eeba?t=1790084306355", "f": [35, 11.5, 0.17]}, "16": {"u": "https://www.23lv.cfbx.jp/roado-up/img/202612/298734ff1798d17f89daaab9.webp", "f": [37, 8.5, 0.17]}, "17": {"u": "https://h.turbo.ccfolia-cdn.net/users/SSPkIEvJHEYpXQ2t0KjnrvRkcvm1/files/d62a2dd5a788a57fa4a6ca0ada5c0ae4c553260c3819ccc0ffb4e4339e3bed44?t=1793004415477", "f": [63, 14, 0.17]}, "18": {"u": "https://h.turbo.ccfolia-cdn.net/users/ZHlNhXYwtjbOdHn5dYCltLehcJt1/files/740494a9848be513dbb023daeb072f5e2fc6f27e2b3620cd20a296ad3538cfa7?t=1792945126827", "f": [43, 13.6, 0.25]}, "19": {"u": "https://www.23lv.cfbx.jp/roado-up/img/202612/6b69abe3382f9bac1dcc1fcc.webp", "f": [50, 45, 0.6]}, "20": {"u": "https://h.turbo.ccfolia-cdn.net/users/SCmPzbYIdsRdK88sWN3ZGY90jNH3/files/0a9524179d14942cff501b6a558a45a6ebc2377fdabcf2c328daf2702349cd58?t=1793453778737", "f": [39, 37, 0.4]}, "21": {"u": "https://h.turbo.ccfolia-cdn.net/users/y9ujUNkgQkOo97SEqVZq5B2P2C82/files/15f398eb76628319dba9c7cb6e57a879266ac8e3ee70acf0d2d66da403a04bbc?t=1793494643404", "f": [60, 18, 0.22]}, "22": {"u": "https://www.23lv.cfbx.jp/roado-up/img/202612/7c5a5a5119374286664274a9.webp", "f": [50, 45, 0.6]}, "23": {"u": "https://h.turbo.ccfolia-cdn.net/users/SSPkIEvJHEYpXQ2t0KjnrvRkcvm1/files/125967188f603fc8991551a51f13c16c70d3b9fb1a4a1d67177c4a7a6e6af6df?t=1792998488025", "f": [51, 14.8, 0.17]}, "24": {"u": "https://h.turbo.ccfolia-cdn.net/users/EN6FyRUYoOWXmHeVDNepBoZflBP2/files/144a79339ee1844090b3c25c55fb3db01e23aabfacc5417ae8cc522685bb67d7?t=1792900733960", "f": [57, 14, 0.15]}, "25": {"u": "https://h.turbo.ccfolia-cdn.net/users/nSQCdNYcdIN7qKeV598DSkb3F0O2/files/6d34c7adb69c99c2a5632196027af8e5a9929223865436527ea952878ba0e193?t=1793454040812", "f": [42, 33.5, 0.17]}, "26": {"u": "https://h.turbo.ccfolia-cdn.net/users/2JFJBlBqHRPoy9AVCJIHGjuHu983/files/b8ddd0139e5cfae3b20f4beda5a4b8f370b9d7c01d4de8ef36076cd53a8f6e25?t=1793493599065", "f": [69, 23.5, 0.25]}};
+const FACE_W = 96;                                            // 背景に出す顔の幅(px)
+const FACE_DEF = JSON.parse(JSON.stringify(FACE));           // 元の値(「元に戻す」用)
+const FACE_KEY = "roado-receipt-face-v1";                     // 「顔の位置」で直した値(この端末だけ)
+try { const o = JSON.parse(localStorage.getItem(FACE_KEY) || "{}"); Object.entries(o).forEach(([k, f]) => { if(FACE[k] && Array.isArray(f) && f.length === 3) FACE[k].f = f; }); } catch(e){}
+function faceHtml(ho){
+  const p = FACE[ho]; if(!p || !p.u || !ui.face) return "";
+  const [fx, fy, fw] = p.f, w = Math.round(FACE_W / fw);
+  return `<span class="face" aria-hidden="true"><img src="${esc(p.u)}" alt="" loading="lazy" referrerpolicy="no-referrer" style="width:${w}px; transform:translate(-${fx}%, -${fy}%)" onerror="this.parentNode.remove()"></span>`;
+}
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+
+/* ===== データ =====
+   戦闘 = { id, title, rounds:[ { n, entries:[ カウント ] } ] }
+   カウント = { dex(数字 / "?" / なし), ho(PCならHO番号), name(敵・NPCなどの名前), from, to, mp, act, roll, res("o"|"x"|"C"|"F"), tgt, note, sub(割り込み) } */
+const KEY = "roado-receipt-test-v1";
+let db = { battles:[] }, cur = null, rnd = 0;              // cur = 表示中の戦闘ID / rnd = 表示中のラウンド番号(0 = すべて)
+const ui = { who:"", res:"", sub:true, q:"", face:true };
+/* ===== 行動の表記ルール =====
+   ACT_HO: 各HOの能力の行動(候補の上に出す)。ALIAS_HO / ALIAS: 表記ゆれの直し方(読み込み・保存のときに自動で直す)
+   ここにない行動は、そのまま手入力で残る */
+const ACT_HO = {"1": ["HO：SAN軽減"], "2": ["HO：動物召喚", "HO：動物攻撃", "HO：ダメージ軽減"], "3": ["HO：MP回復", "HO：HP回復"], "4": ["HO：かばう"], "5": ["HO：ステータス開示"], "6": ["HO：攻撃バフ"], "7": ["HO：移動バフ", "HO：移動阻害"], "8": ["HO：攻撃(MAキック)", "HO：攻撃(キック)", "HO：攻撃", "HO：回復"], "9": ["HO：気絶回避"], "10": ["HO：能力収集"], "11": ["HO：攻撃(ナイフ)"], "12": ["HO：SAN回復"], "13": ["HO：SAN固定", "HO：発狂変更"], "14": ["HO：装甲剥がし"], "15": ["HO：保険起動", "HO：保険適用"], "16": ["HO：終了条件開示", "HO：特殊条件開示", "HO：ランダム攻撃"], "17": ["HO：行動阻害"], "18": ["HO：装甲付与"], "19": ["HO：出目減少"], "20": ["HO：攻撃バフ"], "21": ["HO：MP回復"], "22": ["HO：旋風"], "23": ["HO：逆鱗"], "24": ["HO：技能コピー", "HO：HPコピー", "HO：MPコピー", "HO：装甲コピー"], "25": ["HO：技能デバフ"], "26": ["HO：ゾンビ"]};
+const ALIAS_HO = {"2": {"HO：攻撃": "HO：動物攻撃"}, "4": {"HO：庇う": "HO：かばう", "HO：かばう(ナビ)": "HO：かばう"}, "5": {"HO：ステ開示": "HO：ステータス開示"}, "8": {"HO：キックMA": "HO：攻撃(MAキック)", "HO：MAキック": "HO：攻撃(MAキック)", "HO：キック": "HO：攻撃(キック)"}, "10": {"HO：範囲攻撃": "HO：V"}, "11": {"HO：装甲剥がし＋攻撃": "HO：攻撃(ナイフ)", "HO：バフ攻撃": "HO：攻撃(ナイフ)", "HO：ナイフ": "HO：攻撃(ナイフ)", "HO：攻撃バフ": "HO：攻撃(ナイフ)", "HO：攻撃": "HO：攻撃(ナイフ)"}, "16": {"HO：攻撃": "HO：ランダム攻撃"}, "17": {"HO：判定阻害": "HO：行動阻害"}, "19": {"HO": "HO：出目減少"}, "18": {"HO：装甲": "HO：装甲付与", "HO：装甲バフ": "HO：装甲付与"}, "20": {"HO：バフ": "HO：攻撃バフ"}, "21": {"HO：回復": "HO：MP回復"}, "22": {"HO：範囲攻撃": "HO：旋風"}, "23": {"HO：カウンター": "HO：逆鱗"}};
+const ACT_COMMON = ["移動", "全力移動", "ディレイ", "回避", "かばう", "反撃", "応急手当", "精神分析", "宝探し(目星)", "船舶補助(ナビ)", "船舶補助(重機械)", "ディレイ(船舶)", "投擲", "弓", "杖", "キック", "イベント"];
+const ALIAS = {"宝探し": "宝探し(目星)", "庇う": "かばう", "キックMA": "MAキック", "うごかない！": "動かない", "DEX移動": "移動DEX"};
+/* e: その行(対象・備考を見て決めるものがある) */
+function normAct(act, ho, e = {}){
+  let a = String(act || "").trim();
+  if(!a) return a;
+  a = a.replace(/^HO\s*[:：]\s*/, "HO：").replace(/\s*\+\s*/g, "＋");   // 「HO:」→「HO：」、「+」→「＋」
+  if(ho && ALIAS_HO[ho] && ALIAS_HO[ho][a]) a = ALIAS_HO[ho][a];
+  if(ALIAS[a]) a = ALIAS[a];
+  /* HO15「HO」: MPを使っていれば保険起動(使った分がストック)、使っていなければ保険適用 */
+  if(ho === 15 && a === "HO") a = e.mp ? "HO：保険起動" : "HO：保険適用";
+  /* 「HO」だけの記録: 能力の行動が1つだけのHOは、その表記に(手入力で省いていたもの) */
+  if(a === "HO" && ho && ho !== 10 && (ACT_HO[ho] || []).length === 1) a = ACT_HO[ho][0];
+  /* HO7「HO：移動」「HO」: 対象が探索者だけなら移動バフ、敵がいれば移動阻害 */
+  if(ho === 7 && (a === "HO：移動" || a === "HO") && e.tgt){
+    const toks = e.tgt.split(/[、,，]/).map(x => x.trim()).filter(Boolean);
+    const pc = t => /^[A-Z]+$/.test(t) || HO.some(h => h.pc.toLowerCase() === t.toLowerCase());
+    a = toks.every(pc) ? "HO：移動バフ" : "HO：移動阻害";
+  }
+  /* HO24「HO：コピー」: 備考に何をコピーしたか書いてあればそれに */
+  if(ho === 24 && a === "HO：コピー" && e.note){
+    const m = e.note.match(/(MP|HP|技能|装甲)\s*コピー/i); if(m) a = "HO：" + m[1].toUpperCase() + "コピー";
+  }
+  return a;
+}
+/* 「Oで成功」「Ominousで成功」と書いてある行のすぐ下に、HO15の「保険適用」を割り込みで入れる(もう入っていれば何もしない) */
+const O_HIT = /(?:Ominous|(?:^|[^A-Za-z])O)で成功/;
+function addHoken(bs = db.battles){
+  let n = 0;
+  bs.forEach(b => b.rounds.forEach(r => {
+    for(let i = 0; i < r.entries.length; i++){
+      const e = r.entries[i]; if(!O_HIT.test(e.note || "")) continue;
+      let j = i + 1; while(j < r.entries.length && r.entries[j].sub && !(r.entries[j].ho === 15 && r.entries[j].act === "HO：保険適用")) j++;
+      if(j < r.entries.length && r.entries[j].ho === 15 && r.entries[j].act === "HO：保険適用") continue;   // もうある
+      /* 誰の判定を成功にしたか: 探索者の行ならその人、敵の行なら対象(回避した人) */
+      const who = e.ho ? (HO.find(h => h.ho === e.ho) || {}).pc : (e.tgt || "");
+      const san = (e.note.match(/([A-Z]の)?SAN\s*-\s*\d+/) || [""])[0];
+      const x = { ho:15, act:"HO：保険適用", sub:true }; if(who) x.tgt = who; if(san) x.note = san;
+      r.entries.splice(i + 1, 0, x); i++; n++;
+    }
+  }));
+  return n;
+}
+function normAll(bs = db.battles, hoken = true){ let n = 0; bs.forEach(b => b.rounds.forEach(r => r.entries.forEach(e => { if(!e.act) return; const v = normAct(e.act, e.ho, e); if(v !== e.act){ e.act = v; n++; } }))); return n + (hoken ? addHoken(bs) : 0); }
+function load(){ if(rcpFs()) return; try { const v = JSON.parse(localStorage.getItem(KEY) || "null"); if(v && Array.isArray(v.battles)) db = v; } catch(e){} let n = normAll(db.battles, !db.hokenV1); if(!db.hokenV1){ db.hokenV1 = true; n++; } if(n) save(); }   /* 保険適用の自動追加は最初の1回だけ(消した行が復活しないように) */
+function save(){
+  if(rcpFs()){ rcpPush(); return; }
+  try { localStorage.setItem(KEY, JSON.stringify(db)); } catch(e){ toast("保存できませんでした(容量不足かもしれません)"); }
+}
+/* ===== DB(Firestore)との同期 =====
+   receipts/<戦闘ID> = { title, order, rounds, updatedAt }。1戦闘を1つの文書にまとめて保存する
+   変わった戦闘だけ書き込む(届いた内容と比べる)。ほかの人の変更は届いたら描き直す */
+let rcpOn = false, rcpRemote = {}, rcpErr = false;
+const rcpFs = () => rcpOn && typeof fbCtx !== "undefined" && !!fbCtx;
+const rcpBody = b => ({ title:b.title, order:b.order || 0, rounds:b.rounds });
+function rcpPush(){
+  const { fs, db:fdb } = fbCtx;
+  db.battles.forEach((b, i) => {
+    if(!b.order) b.order = Date.now() + i;
+    const s = JSON.stringify(rcpBody(b)); if(rcpRemote[b.id] === s) return;
+    rcpRemote[b.id] = s;
+    fs.setDoc(fs.doc(fdb, "receipts", b.id), { ...JSON.parse(s), updatedAt:fs.serverTimestamp() })
+      .catch(() => { delete rcpRemote[b.id]; toast("保存できませんでした(DBに接続できないか、書き込みが許可されていません)"); });
+  });
+}
+function rcpDelete(id){
+  if(!rcpFs()) return;
+  const { fs, db:fdb } = fbCtx;
+  fs.deleteDoc(fs.doc(fdb, "receipts", id)).then(() => { delete rcpRemote[id]; }).catch(() => { toast("削除できませんでした(戦闘の削除は管理者だけができます)"); rcpRemote = {}; });
+}
+function rcpSub(){
+  if(rcpOn || typeof fbCtx === "undefined" || !fbCtx) return;
+  rcpOn = true;
+  const { fs, db:fdb } = fbCtx;
+  fs.onSnapshot(fs.collection(fdb, "receipts"), snap => {
+    rcpErr = false;
+    const list = snap.docs.map(q => { const x = q.data(); return { id:q.id, title:String(x.title || "レシート"), order:x.order || 0, rounds:Array.isArray(x.rounds) ? x.rounds : [] }; })
+      .sort((a, c) => a.order - c.order || a.title.localeCompare(c.title, "ja"));
+    rcpRemote = {}; list.forEach(b => { rcpRemote[b.id] = JSON.stringify(rcpBody(b)); });
+    db.battles = list;
+    if(!B()){ cur = db.battles[0]?.id || null; rnd = 0; }
+    draw();
+  }, () => { rcpErr = true; draw(); });
+}
+const B = () => db.battles.find(b => b.id === cur);
+const uid = () => Math.random().toString(36).slice(2, 10);
+const RES_TXT = { o:"〇", x:"✕", C:"C", F:"F" };
+
+/* ===== 表示 ===== */
+const whoName = e => e.ho ? hoOf(e.ho)?.pc || ("HO" + e.ho) : (e.name || "");
+const whoKey = e => e.ho ? "ho" + e.ho : "n:" + (e.name || "");
+function whoCell(e){
+  if(e.ho){ const h = hoOf(e.ho); return `${faceHtml(e.ho)}<span class="tx"><span class="rx-hon">HO${e.ho}</span><span class="nm">${esc(h ? h.pc : "")}</span></span>`; }
+  return `<span class="nm">${esc(e.name || "—")}</span><span class="tag">敵・NPC</span>`;
+}
+function shown(e){
+  if(!ui.sub && e.sub) return false;
+  if(ui.who && whoKey(e) !== ui.who) return false;
+  if(ui.res && e.res !== ui.res) return false;
+  if(ui.q){ const t = [e.act, e.tgt, e.note, whoName(e)].join(" ").toLowerCase(); if(!t.includes(ui.q.toLowerCase())) return false; }
+  return true;
+}
+function rowHtml(e, r, i){
+  const h = e.ho ? hoOf(e.ho) : null, c = h ? ` style="--c:${h.hex}"` : "";
+  const mv = e.from || e.to ? `${esc(e.from || "")}${e.to ? " → " + esc(e.to) : ""}` : "";
+  return `<tr class="${e.sub ? "subr " : ""}${e.res === "C" ? "rC" : e.res === "F" ? "rF" : ""}"${c} data-r="${r.n}" data-i="${i}">
+    <td class="n">${i + 1}</td><td class="dex">${esc(e.dex ?? "")}</td><td class="who">${whoCell(e)}</td><td class="mv">${mv}</td>
+    <td class="mp">${e.mp ?? ""}</td><td class="act">${e.ho && /^HO/.test(e.act || "") ? `<button type="button" class="abl" data-abil="${e.ho}" title="${esc(abilTip(e.ho))}">${esc(e.act)}</button>` : esc(e.act || "")}${e.mp ? `<span class="mpi">MP${e.mp}</span>` : ""}</td><td class="roll">${e.roll ?? ""}</td>
+    <td class="res">${e.res ? `<span class="rb ${e.res}">${RES_TXT[e.res] || esc(e.res)}</span>` : ""}</td><td class="tgt">${tgtHtml(e.tgt)}</td><td class="note">${esc(e.note || "")}</td></tr>`;
+}
+function draw(){
+  { const del = document.getElementById("b-del"); if(del) del.hidden = rcpFs() && typeof isAdmin === "function" && !isAdmin(); }
+  const sel = document.getElementById("bsel");
+  sel.innerHTML = db.battles.length ? db.battles.map(b => `<option value="${b.id}"${b.id === cur ? " selected" : ""}>${esc(b.title)}</option>`).join("") : `<option value="">(戦闘がありません)</option>`;
+  const b = B();
+  ["b-ren", "b-del", "b-exp", "b-add"].forEach(id => document.getElementById(id).disabled = !b);
+  const tabs = document.getElementById("tabs"), tb = document.getElementById("tb");
+  if(!b){ tabs.innerHTML = ""; tb.innerHTML = `<tr><td class="rx-empty" colspan="10">「＋ 新しい戦闘」か「読み込み」から始めてください。</td></tr>`; document.getElementById("sum").textContent = ""; return; }
+  if(rnd && !b.rounds.some(r => r.n === rnd)) rnd = b.rounds.length ? b.rounds[b.rounds.length - 1].n : 0;
+  tabs.innerHTML = `<button class="tab${rnd === 0 ? " on" : ""}" data-rnd="0">すべて</button>`
+    + b.rounds.map(r => `<button class="tab${r.n === rnd ? " on" : ""}" data-rnd="${r.n}">${r.n}R</button>`).join("")
+    + `<button class="tab add" id="b-nr">＋ 次のラウンド</button>`;
+  /* 行動者の絞り込み(この戦闘に出てくる人だけ) */
+  const people = new Map();
+  b.rounds.forEach(r => r.entries.forEach(e => { const k = whoKey(e); if(!people.has(k)) people.set(k, e); }));
+  const ord = [...people.entries()].sort((a, b2) => (a[1].ho ? a[1].ho : 100) - (b2[1].ho ? b2[1].ho : 100));
+  document.getElementById("f-who").innerHTML = `<option value="">行動した人: 全員</option>` + ord.map(([k, e]) => `<option value="${esc(k)}"${k === ui.who ? " selected" : ""}>${e.ho ? "HO" + e.ho + " " : ""}${esc(whoName(e))}</option>`).join("");
+  /* 表 */
+  const rs = rnd ? b.rounds.filter(r => r.n === rnd) : b.rounds;
+  let h = "", cnt = 0, c = 0, f = 0;
+  rs.forEach(r => {
+    const vis = r.entries.map((e, i) => [e, i]).filter(([e]) => shown(e));
+    if(rnd === 0) h += `<tr class="rhead"><td colspan="10">◆ ${r.n}R <span class="rx-sub">${r.entries.length}カウント</span></td></tr>`;
+    vis.forEach(([e, i]) => { h += rowHtml(e, r, i); cnt++; if(e.res === "C") c++; if(e.res === "F") f++; });
+    if(!vis.length && rnd) h += `<tr><td class="rx-empty" colspan="10">${r.entries.length ? "絞り込みに当てはまるカウントがありません" : "まだカウントがありません。「＋ カウントを記録」から入力してください。"}</td></tr>`;
+  });
+  tb.innerHTML = h || `<tr><td class="rx-empty" colspan="10">ラウンドがありません。「＋ 次のラウンド」から始めてください。</td></tr>`;
+  document.getElementById("sum").innerHTML = `表示中 <b>${cnt}</b>カウント ／ C <b>${c}</b> ／ F <b>${f}</b>`;
+  document.getElementById("addbar").hidden = !rnd;
+}
+
+/* ===== 1カウントの入力 ===== */
+let edAt = null;                                             // { r:ラウンド番号, i:行の位置(新規は null), at:挿入位置 }
+let edRes = "";
+function datalists(b){
+  const names = new Set(), acts = new Map();
+  HO.forEach(h => names.add(h.pc));
+  b.rounds.forEach(r => r.entries.forEach(e => { if(e.name) names.add(e.name); if(e.act) acts.set(e.act, (acts.get(e.act) || 0) + 1); }));
+  ["HO", "投擲", "杖", "弓", "ソード", "キック", "全力移動", "移動", "応急手当", "精神分析", "宝探し(目星)", "回避", "かばう", "ディレイ"].forEach(a => acts.set(a, (acts.get(a) || 0)));
+  document.getElementById("dl-names").innerHTML = [...names].map(n => `<option value="${esc(n)}">`).join("");
+}
+/* 行動の選択パネル: 上に「この人の能力・行動」(全戦闘で使ったもの)、下に「よく使う行動」。入力した文字で絞り込み */
+function actDraw(){
+  const k = curKey(), q = document.getElementById("e-act").value.trim().toLowerCase(), hit = a => !q || a.toLowerCase().includes(q);
+  const ho = k.startsWith("ho") ? +k.slice(2) : 0, h = HO.find(x => x.ho === ho);
+  /* この人が全部の戦闘で使った行動(多い順) */
+  const me = new Map();
+  db.battles.forEach(bt => bt.rounds.forEach(r => r.entries.forEach(e => { if(e.act && whoKey(e) === k) me.set(e.act, (me.get(e.act) || 0) + 1); })));
+  const used = [...me.entries()].sort((a, c) => c[1] - a[1] || a[0].localeCompare(c[0], "ja")).map(x => x[0]);
+  /* 能力: 決まった候補 + この人が使ったことのあるほかの「HO…」(例: ジョーカーの「HO：V」) */
+  const abil = ho ? [...new Set([...(ACT_HO[ho] || []), ...used.filter(a => /^HO/.test(a))])] : [];
+  const mine = used.filter(a => !/^HO/.test(a));
+  const common = ACT_COMMON.filter(a => !mine.includes(a));
+  const cur = document.getElementById("e-act").value;
+  const chip = (a, cls = "") => `<button type="button" data-act="${esc(a)}" class="${cls} ${a === cur ? "on" : ""}">${esc(a)}</button>`;
+  const none = `<span class="hint">なし</span>`;
+  document.getElementById("act-h0").textContent = h ? `HO${ho} ${h.pc} の能力` : "";
+  document.getElementById("act-ab").innerHTML = abil.filter(hit).map(a => chip(a, "ab")).join("") || (ho ? none : "");
+  document.getElementById("act-ab").hidden = document.getElementById("act-h0").hidden = !ho;
+  document.getElementById("act-h1").textContent = h ? "この人がよく使う行動" : (k !== "n:" ? `${k.slice(2)} がよく使う行動` : "この人がよく使う行動");
+  document.getElementById("act-me").innerHTML = mine.filter(hit).map(a => chip(a)).join("") || none;
+  document.getElementById("act-all").innerHTML = common.filter(hit).map(a => chip(a)).join("") || none;
+}
+function actToggle(open){
+  const pn = document.getElementById("act-pn"), on = open ?? pn.hidden;
+  pn.hidden = !on; document.getElementById("act-tg").setAttribute("aria-expanded", on);
+  if(on) actDraw();
+}
+function whoOptions(b){
+  const enemies = new Set(); b.rounds.forEach(r => r.entries.forEach(e => { if(!e.ho && e.name) enemies.add(e.name); }));
+  return `<optgroup label="探索者(HO)">${HO.map(h => `<option value="ho${h.ho}">HO${h.ho} ${esc(h.pc)}</option>`).join("")}</optgroup>`
+    + `<optgroup label="敵・NPC・イベント"><option value="free">(名前を入力する)</option>${[...enemies].map(n => `<option value="n:${esc(n)}">${esc(n)}</option>`).join("")}</optgroup>`;
+}
+/* その人の、この戦闘でのDEXと最後の位置 */
+function lastOf(b, key, beforeRound){
+  let dex = null, pos = null;
+  b.rounds.forEach(r => { if(beforeRound !== undefined && r.n > beforeRound) return; r.entries.forEach(e => { if(whoKey(e) !== key) return; if(e.dex !== undefined && e.dex !== null && !e.sub) dex = e.dex; if(e.to || e.from) pos = e.to || e.from; }); });
+  return { dex, pos };
+}
+/* 枠だけ作ってまだ書いていない行(行動・出目・成否・対象・備考・移動後がどれも空) */
+const isBlank = e => !e.act && e.roll === undefined && !e.res && !e.tgt && !e.note && !e.to;
+const firstBlank = (r, from = 0) => r.entries.findIndex((e, i) => i >= from && isBlank(e));
+/* 次に動きそうな人: 前のラウンドの順番で、このラウンドにまだ出ていない人 */
+function nextWho(b, r){
+  const prev = b.rounds.filter(x => x.n < r.n).pop(); if(!prev) return null;
+  const done = new Set(r.entries.filter(e => !e.sub && !isBlank(e)).map(whoKey));
+  const e = prev.entries.find(x => !x.sub && !done.has(whoKey(x)));
+  return e ? whoKey(e) : null;
+}
+function openEd(rn, i, at){
+  const b = B(), r = b.rounds.find(x => x.n === rn); if(!r) return;
+  edAt = { r:rn, i, at };
+  datalists(b);
+  const sel = document.getElementById("e-who"); sel.innerHTML = whoOptions(b);
+  const e = i !== null ? r.entries[i] : {};
+  document.getElementById("ed-t").textContent = i !== null ? `${rn}R の ${i + 1}カウント目を${isBlank(e) ? "記録" : "直す"}` : `${rn}R のカウントを記録`;
+  let key = i !== null ? whoKey(e) : (nextWho(b, r) || "ho1");
+  if(key.startsWith("n:") && !e.ho && i === null && !key.slice(2)) key = "free";
+  sel.value = key.startsWith("n:") && ![...sel.options].some(o => o.value === key) ? "free" : key;
+  document.getElementById("e-name").value = !e.ho && e.name ? e.name : key.startsWith("n:") ? key.slice(2) : "";
+  const fill = (id, v) => document.getElementById(id).value = v ?? "";
+  if(i !== null){ fill("e-dex", e.dex); fill("e-from", e.from); fill("e-to", e.to); fill("e-mp", e.mp); fill("e-act", e.act); fill("e-roll", e.roll); fill("e-tgt", e.tgt); fill("e-note", e.note); document.getElementById("e-sub").checked = !!e.sub; edRes = e.res || ""; }
+  else { ["e-dex","e-from","e-to","e-mp","e-act","e-roll","e-tgt","e-note"].forEach(id => fill(id, "")); document.getElementById("e-sub").checked = false; edRes = ""; autoFill(); }
+  ["e-up","e-down","e-ins","e-insub","e-del"].forEach(id => document.getElementById(id).hidden = i === null);
+  syncWho(); drawRes(); tgtToggle(false); actToggle(false);
+  document.getElementById("ed").hidden = false;
+  setTimeout(() => (i === null ? document.getElementById("e-act") : document.getElementById("e-who")).focus(), 30);
+}
+function curKey(){ const v = document.getElementById("e-who").value; return v === "free" ? "n:" + document.getElementById("e-name").value.trim() : v; }
+function autoFill(){                                          // 新規のとき: DEXと移動「前」を、その人の前回から入れる
+  if(edAt.i !== null) return;
+  const b = B(), k = curKey(); if(k === "n:") return;
+  const { dex, pos } = lastOf(b, k);
+  if(!document.getElementById("e-dex").value && dex !== null && !document.getElementById("e-sub").checked) document.getElementById("e-dex").value = dex;
+  if(!document.getElementById("e-from").value && pos) document.getElementById("e-from").value = pos;
+}
+function abLine(){                                            // 入力中の行動者の能力を1行で(押すと全文)
+  const k = curKey(), el = document.getElementById("ab-line"); if(!el) return;
+  const ho = k.startsWith("ho") ? +k.slice(2) : 0, a = ABIL[ho];
+  el.innerHTML = a ? `能力: ${esc(a.skill)} ／ ターン消費${esc(a.turn)} ／ 範囲${esc(a.range)} <button type="button" class="rx-lnk" data-abil="${ho}">全文</button>` : "";
+}
+function syncWho(){
+  abLine(); if(!document.getElementById("act-pn").hidden) actDraw(); document.getElementById("e-namew").style.visibility = document.getElementById("e-who").value === "free" ? "visible" : "hidden"; }
+function drawRes(){
+  document.querySelectorAll("#e-res button").forEach(b => b.classList.toggle("on", b.dataset.r === edRes));
+  const v = +document.getElementById("e-roll").value, h = document.getElementById("res-hint");
+  h.textContent = v >= 1 && v <= 5 ? "出目1〜5: クリティカルかもしれません" : v >= 96 && v <= 100 ? "出目96〜100: ファンブルかもしれません" : "";
+}
+function readEd(){
+  const g = id => document.getElementById(id).value.trim(), k = curKey(), e = {};
+  if(k.startsWith("ho")) e.ho = +k.slice(2); else if(k.slice(2)) e.name = k.slice(2);
+  const dex = g("e-dex"); if(dex) e.dex = dex === "?" || dex === "？" ? "?" : isNaN(+dex) ? dex : +dex;
+  ["from","to","act","tgt","note"].forEach(f => { const v = g("e-" + f); if(v) e[f] = v; });
+  const mp = g("e-mp"); if(mp !== "") e.mp = +mp;
+  const roll = g("e-roll"); if(roll !== "") e.roll = +roll;
+  if(edRes) e.res = edRes;
+  if(document.getElementById("e-sub").checked) e.sub = true;
+  if(e.act) e.act = normAct(e.act, e.ho, e);
+  return e;
+}
+function saveEd(next){
+  const b = B(), r = b.rounds.find(x => x.n === edAt.r), e = readEd();
+  if(!e.ho && !e.name){ toast("行動者を選ぶか、名前を入れてください"); return; }
+  if(edAt.i !== null) r.entries[edAt.i] = e;
+  else if(edAt.at !== undefined && edAt.at !== null) r.entries.splice(edAt.at, 0, e);
+  else r.entries.push(e);
+  save(); draw();
+  if(next){                                                   // 次へ: 枠が残っていれば次の空いた枠、なければ新しいカウント
+    const rn = edAt.r, from = edAt.i !== null ? edAt.i + 1 : 0, j = firstBlank(r, from);
+    if(j >= 0) openEd(rn, j); else openEd(rn, null);
+  } else closeEd();
+}
+function closeEd(){ document.getElementById("ed").hidden = true; edAt = null; }
+
+/* ===== 対象の選択パネル =====
+   対象の書き方: 名前(Vivian、船員A5)のほか、HOの頭文字も使える。「H」= HO8 Hero、「BCQ」= 3人、
+   「I→O」= I(コピー元・効果の出どころ)から O へ、「J(10)」= 補足付き */
+const tgtSplit = v => v.split(/[、,，]/).map(x => x.trim()).filter(Boolean);
+const isHoTok = t => /^[A-Z]+(?:→[A-Z]+)*(?:\(\d+\))?$/.test(t);
+const hoByInit = k => HO.find(h => (h.en || "")[0] === k);
+function pill(k){                                             // 頭文字を、そのHOのキャラ色の小さな札に
+  const h = hoByInit(k); if(!h) return esc(k);
+  const n = parseInt(h.hex.slice(1), 16), lum = (0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255;
+  return `<span class="ip" style="background:${h.hex}; color:${lum > 0.62 ? "#1f2d36" : "#fff"}" title="HO${h.ho} ${esc(h.en)}(${esc(h.pc)})">${k}</span>`;
+}
+function tgtHtml(v){                                          // 表の「対象」: 頭文字は札、矢印はそのまま
+  return tgtSplit(v || "").map(t => {
+    if(!isHoTok(t)) return `<span class="tn">${esc(t)}</span>`;
+    const m = t.match(/^(.*?)(\(\d+\))?$/);
+    return `<span class="tk">${m[1].split("→").map(g => [...g].map(pill).join("")).join('<span class="ar">→</span>')}${m[2] ? `<span class="sx">${esc(m[2])}</span>` : ""}</span>`;
+  }).join('<span class="sep">、</span>');
+}
+function tgtDraw(){
+  const b = B(), cur = tgtSplit(document.getElementById("e-tgt").value).map(x => x.toLowerCase()), q = document.getElementById("tgt-q").value.trim().toLowerCase();
+  const hit = n => !q || n.toLowerCase().includes(q);
+  const chip = (n, c) => `<button type="button" data-tgt="${esc(n)}"${c ? ` style="--c:${c}"` : ""} class="${cur.includes(n.toLowerCase()) ? "on" : ""}">${esc(n)}</button>`;
+  document.getElementById("tgt-pc").innerHTML = HO.filter(h => hit(h.pc) || hit("HO" + h.ho)).map(h => chip(h.pc, h.hex)).join("") || `<span class="hint">なし</span>`;
+  /* 敵・NPC: 行動者として出てきた名前と、対象に2回以上出てきた名前(頭文字・PC名は除く) */
+  const en = new Set(), cnt = new Map();
+  b.rounds.forEach(r => r.entries.forEach(e => { if(!e.ho && e.name) en.add(e.name); tgtSplit(e.tgt || "").forEach(t => { if(!isHoTok(t) && !HO.some(h => h.pc.toLowerCase() === t.toLowerCase())) cnt.set(t, (cnt.get(t) || 0) + 1); }); }));
+  cnt.forEach((n, t) => { if(n >= 2) en.add(t); });
+  const toks = tgtSplit(document.getElementById("e-tgt").value);
+  document.getElementById("tgt-ho").innerHTML = HO.map(h => { const k = h.en[0]; return `<button type="button" data-ini="${k}" style="--c:${h.hex}" class="${toks.includes(k) ? "on" : ""}" title="HO${h.ho} ${esc(h.pc)}">${k}</button>`; }).join("") + `<button type="button" data-ini="→" class="arw" title="最後に足した頭文字のうしろに → を付ける(例: I → O)">→</button>`;
+  document.getElementById("tgt-en").innerHTML = [...en].filter(hit).sort((a, c) => a.localeCompare(c, "ja")).map(n => chip(n)).join("") || `<span class="hint">なし</span>`;
+}
+function tgtToggle(open){
+  const pn = document.getElementById("tgt-pn"), on = open ?? pn.hidden;
+  pn.hidden = !on; document.getElementById("tgt-tg").setAttribute("aria-expanded", on);
+  if(on){ document.getElementById("tgt-q").value = ""; tgtDraw(); }
+}
+document.getElementById("tgt-tg").addEventListener("click", () => tgtToggle());
+document.getElementById("act-tg").addEventListener("click", () => { actToggle(); if(!document.getElementById("act-pn").hidden) tgtToggle(false); });
+document.getElementById("e-act").addEventListener("click", () => { if(document.getElementById("act-pn").hidden){ actToggle(true); tgtToggle(false); } });
+document.getElementById("e-act").addEventListener("input", () => { if(!document.getElementById("act-pn").hidden) actDraw(); });
+document.getElementById("act-pn").addEventListener("click", e => {
+  const c = e.target.closest("[data-act]"); if(!c) return;
+  document.getElementById("e-act").value = c.dataset.act; actToggle(false);
+});
+document.getElementById("e-tgt").addEventListener("click", () => { tgtToggle(true); actToggle(false); });
+document.getElementById("e-tgt").addEventListener("input", () => { if(!document.getElementById("tgt-pn").hidden) tgtDraw(); });
+document.getElementById("tgt-q").addEventListener("input", tgtDraw);
+document.getElementById("tgt-pn").addEventListener("click", e => {
+  const ini = e.target.closest("[data-ini]");
+  if(ini){                                                    // 頭文字: 「→」で終わっていればつなげる。同じ1文字がもうあれば外す
+    const inp = document.getElementById("e-tgt"), list = tgtSplit(inp.value), k = ini.dataset.ini, last = list[list.length - 1] || "";
+    if(k === "→"){ if(last && isHoTok(last) && !last.endsWith("→")) list[list.length - 1] = last + "→"; }
+    else if(last.endsWith("→")) list[list.length - 1] = last + k;
+    else { const i = list.indexOf(k); if(i >= 0) list.splice(i, 1); else list.push(k); }
+    inp.value = list.join("、").replace(/→、/g, "→"); tgtDraw(); return;
+  }
+  const c = e.target.closest("[data-tgt]"); if(!c) return;
+  const inp = document.getElementById("e-tgt"), list = tgtSplit(inp.value), n = c.dataset.tgt, i = list.findIndex(x => x.toLowerCase() === n.toLowerCase());
+  if(i >= 0) list.splice(i, 1); else list.push(n);
+  inp.value = list.join("、"); tgtDraw();
+});
+
+/* ===== 読み込み(書き出したJSON / スプレッドシートから貼り付け) ===== */
+function parseTsv(text){                                      // Googleスプレッドシートのコピー(タブ区切り。改行を含むセルは "" で囲まれる)
+  const rows = []; let row = [], cell = "", q = false;
+  for(let i = 0; i < text.length; i++){
+    const ch = text[i];
+    if(q){ if(ch === '"'){ if(text[i + 1] === '"'){ cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if(ch === '"' && cell === "") q = true;
+    else if(ch === "\t"){ row.push(cell); cell = ""; }
+    else if(ch === "\n" || ch === "\r"){ if(ch === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += ch;
+  }
+  if(cell || row.length){ row.push(cell); rows.push(row); }
+  return rows;
+}
+const RES_IN = { "〇":"o", "○":"o", "✕":"x", "×":"x", "C":"C", "F":"F", "Ｃ":"C", "Ｆ":"F" };
+function receiptFromRows(rows, title){
+  const byPc = new Map(HO.map(h => [h.pc.toLowerCase(), h.ho]));
+  const num = s => { s = (s || "").trim(); return s !== "" && !isNaN(+s) ? +s : null; };
+  const rounds = []; let r = null;
+  rows.forEach(c => {
+    c = c.map(x => (x || "").trim()); while(c.length < 12) c.push("");
+    if(c[0].startsWith("◆")){ const m = c[0].replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0) - 0xFEE0)).match(/\d+/); r = { n:m ? +m[0] : rounds.length + 1, entries:[] }; rounds.push(r); return; }
+    if(!r || c[0] === "DEX" || (!c[0] && c[4] === "前") || !c.slice(0, 12).some(Boolean)) return;
+    const [dexS, hoS, , name, from, to, mp, act, roll, res, tgt, note] = c;
+    const ho = num(hoS) || byPc.get(name.toLowerCase()) || null, dex = num(dexS), e = {};
+    if(dex !== null) e.dex = dex; else if(dexS === "?" || dexS === "？") e.dex = "?";
+    if(ho) e.ho = ho; else if(name) e.name = name;
+    if(from) e.from = from; if(to) e.to = to; if(num(mp) !== null) e.mp = num(mp); if(act) e.act = act;
+    if(num(roll) !== null) e.roll = num(roll); if(res) e.res = RES_IN[res] || res; if(tgt) e.tgt = tgt; if(note) e.note = note;
+    if(ho && !dexS && !hoS) e.sub = true;
+    if(e.ho || e.name) r.entries.push(e);
+  });
+  return { id:uid(), title:title || "貼り付けたレシート", rounds };
+}
+function importData(text, title){
+  text = text.replace(/^﻿/, "").trim();
+  if(text.startsWith("{")){
+    const j = JSON.parse(text);
+    if(!j || !Array.isArray(j.battles)) throw new Error("レシートのファイルではないようです");
+    const add = j.battles.map(b => ({ id:uid(), title:String(b.title || "レシート"), rounds:(b.rounds || []).map(r => ({ n:+r.n, entries:(r.entries || []).filter(e => e && (e.ho || e.name)) })) }));
+    normAll(add); db.battles.push(...add); return j.battles.length;
+  }
+  const b = receiptFromRows(parseTsv(text), title);
+  if(!b.rounds.length) throw new Error("「◆1R」のような行が見つかりません。◆1Rの行から選んでコピーしてください");
+  normAll([b]); db.battles.push(b); return 1;
+}
+function exportData(){
+  const b = B(); if(!b) return;
+  const data = { format:"roado-receipt-v1", battles:[{ title:b.title, rounds:b.rounds }] };
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type:"application/json" }));
+  a.download = b.title.replace(/[\\/:*?"<>|]/g, "_") + ".json"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+/* ===== 顔の位置の調整 ===== */
+let fcHo = null;
+function fcSaveAll(){ const o = {}; Object.entries(FACE).forEach(([k, v]) => o[k] = v.f); try { localStorage.setItem(FACE_KEY, JSON.stringify(o)); } catch(e){} }
+function fcDraw(){
+  const p = FACE[fcHo], [fx, fy, fw] = p.f, img = document.getElementById("fc-img");
+  if(img.getAttribute("src") !== p.u) img.src = p.u;
+  const x = document.getElementById("fc-x"); x.style.left = fx + "%"; x.style.top = fy + "%";
+  document.getElementById("fc-w").value = fw;
+  document.getElementById("fc-v").textContent = `横${fx}% 縦${fy}% 大きさ${fw}`;
+  const h = hoOf(+fcHo);
+  document.getElementById("fc-prev").innerHTML = [0, 1].map(i => `<tr style="--c:${h.hex}"><td class="who">${faceHtml(+fcHo)}<span class="tx"><span class="rx-hon">HO${fcHo}</span><span class="nm">${esc(h.pc)}</span></span></td><td class="act">${i ? "ソード" : "HO：攻撃バフ"}</td></tr>`).join("");
+}
+function fcOpen(){
+  const sel = document.getElementById("fc-ho");
+  sel.innerHTML = Object.keys(FACE).map(k => `<option value="${k}">HO${k} ${esc(hoOf(+k).pc)}</option>`).join("");
+  fcHo = fcHo || sel.options[0].value; sel.value = fcHo;
+  document.getElementById("fc").hidden = false; fcDraw();
+}
+document.getElementById("fc-pic").addEventListener("click", e => {
+  const r = document.getElementById("fc-img").getBoundingClientRect();
+  const fx = Math.round((e.clientX - r.left) / r.width * 1000) / 10, fy = Math.round((e.clientY - r.top) / r.height * 1000) / 10;
+  if(fx < 0 || fx > 100 || fy < 0 || fy > 100) return;
+  FACE[fcHo].f = [fx, fy, FACE[fcHo].f[2]]; fcSaveAll(); fcDraw(); draw();
+});
+document.getElementById("fc-w").addEventListener("input", e => { const f = FACE[fcHo].f; FACE[fcHo].f = [f[0], f[1], +e.target.value]; fcSaveAll(); fcDraw(); draw(); });
+document.getElementById("fc-ho").addEventListener("change", e => { fcHo = e.target.value; fcDraw(); });
+
+/* ===== 操作 ===== */
+let toastT = null;
+function toast(m){ let t = document.querySelector("#rcp-modals .toast"); if(!t){ t = document.createElement("div"); t.className = "toast"; document.getElementById("rcp-modals").appendChild(t); } t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 3000); }
+document.addEventListener("click", e => {
+  const t = e.target; if(!t.closest || !t.closest("#rcp, #rcp-modals")) return;
+  if(t.id === "b-new"){ const title = prompt("戦闘の名前", `レシート${db.battles.length + 1}`); if(!title) return; const b = { id:uid(), title, order:Date.now(), rounds:[{ n:1, entries:[] }] }; db.battles.push(b); cur = b.id; rnd = 1; save(); draw(); return; }
+  if(t.id === "b-ren"){ const b = B(); const v = prompt("戦闘の名前", b.title); if(v){ b.title = v; save(); draw(); } return; }
+  if(t.id === "b-del"){ const b = B(); if(!b) return; if(!confirm(`「${b.title}」を削除します。元に戻せません。よろしいですか?`)) return; db.battles = db.battles.filter(x => x !== b); rcpDelete(b.id); cur = db.battles[0]?.id || null; rnd = 0; save(); draw(); return; }
+  if(t.id === "b-rpl"){ rplOpen(); return; }
+  if(t.id === "rpl-cancel"){ document.getElementById("rpl").hidden = true; return; }
+  if(t.id === "b-exp"){ exportData(); return; }
+  if(t.id === "b-face"){ fcOpen(); return; }
+  if(t.id === "fc-close"){ document.getElementById("fc").hidden = true; return; }
+  if(t.id === "fc-reset"){ FACE[fcHo].f = FACE_DEF[fcHo].f.slice(); fcSaveAll(); fcDraw(); draw(); return; }
+  if(t.id === "fc-copy"){ const o = {}; Object.entries(FACE).forEach(([k, v]) => o[k] = v.f); navigator.clipboard.writeText(JSON.stringify(o)).then(() => toast("全員の顔の位置をコピーしました"), () => toast("コピーできませんでした")); return; }
+  if(t.id === "b-imp"){ document.getElementById("imp").hidden = false; document.getElementById("imp-msg").textContent = ""; return; }
+  if(t.id === "imp-cancel"){ document.getElementById("imp").hidden = true; return; }
+  const tab = t.closest(".tab[data-rnd]"); if(tab){ rnd = +tab.dataset.rnd; draw(); return; }
+  if(t.id === "b-nr"){ const b = B(); document.getElementById("nr-t").textContent = `${(b.rounds.at(-1)?.n || 0) + 1}R を始める`; document.getElementById("nr-copy").hidden = !b.rounds.length; document.getElementById("nr").hidden = false; return; }
+  if(t.id === "nr-cancel"){ document.getElementById("nr").hidden = true; return; }
+  if(t.id === "nr-copy" || t.id === "nr-empty"){
+    const b = B(), last = b.rounds.at(-1), n = (last?.n || 0) + 1, r = { n, entries:[] };
+    if(t.id === "nr-copy" && last) last.entries.filter(x => !x.sub).forEach(x => { const e = {}; if(x.dex !== undefined) e.dex = x.dex; if(x.ho) e.ho = x.ho; else e.name = x.name; const p = x.to || x.from; if(p) e.from = p; r.entries.push(e); });
+    b.rounds.push(r); rnd = n; save(); document.getElementById("nr").hidden = true; draw(); return;
+  }
+  if(t.id === "b-add"){ const r = B().rounds.find(x => x.n === rnd), j = r ? firstBlank(r) : -1; openEd(rnd, j >= 0 ? j : null); return; }   // 枠があれば最初の空いた枠から
+  const ab = t.closest("[data-abil]"); if(ab){ e.preventDefault(); e.stopPropagation(); openAbil(ab.dataset.abil); return; }
+  if(t.id === "ab-close"){ document.getElementById("ab").hidden = true; return; }
+  const tr = t.closest("tbody tr[data-i]"); if(tr){ openEd(+tr.dataset.r, +tr.dataset.i); return; }
+  const fr = t.closest("[data-fr]"); if(fr){ ui.res = ui.res === fr.dataset.fr ? "" : fr.dataset.fr; document.querySelectorAll("[data-fr]").forEach(b => b.setAttribute("aria-pressed", b.dataset.fr === ui.res)); draw(); return; }
+  if(t.id === "f-sub"){ ui.sub = !ui.sub; t.setAttribute("aria-pressed", ui.sub); draw(); return; }
+  if(t.id === "f-face"){ ui.face = !ui.face; t.setAttribute("aria-pressed", ui.face); draw(); return; }
+  /* 入力フォームの中 */
+  const rb = t.closest("#e-res button"); if(rb){ edRes = rb.dataset.r; drawRes(); return; }
+  if(t.id === "e-cancel"){ closeEd(); return; }
+  if(t.id === "e-save1"){ saveEd(false); return; }
+  if(t.id === "e-del"){ if(!confirm("このカウントを削除しますか?")) return; const r = B().rounds.find(x => x.n === edAt.r); r.entries.splice(edAt.i, 1); save(); closeEd(); draw(); return; }
+  if(t.id === "e-up" || t.id === "e-down"){
+    const r = B().rounds.find(x => x.n === edAt.r), i = edAt.i, j = i + (t.id === "e-up" ? -1 : 1);
+    if(j < 0 || j >= r.entries.length) return;
+    [r.entries[i], r.entries[j]] = [r.entries[j], r.entries[i]]; edAt.i = j; save(); draw();
+    document.getElementById("ed-t").textContent = `${edAt.r}R の ${j + 1}カウント目を直す`; return;
+  }
+  if(t.id === "e-ins"){ const { r, i } = edAt; closeEd(); openEd(r, null, i); return; }
+  if(t.id === "e-insub"){                                     // いまの内容を保存してから、すぐ下に割り込みの行を開く
+    const { r, i } = edAt, e = readEd(); if(e.ho || e.name){ B().rounds.find(x => x.n === r).entries[i] = e; save(); draw(); }
+    closeEd(); openEd(r, null, i + 1); document.getElementById("e-sub").checked = true; document.getElementById("e-dex").value = ""; return;
+  }
+  if(t.classList.contains("ed") && !t.closest("form")){ t.hidden = true; edAt = null; }   // 外側を押したら閉じる
+});
+document.getElementById("edf").addEventListener("submit", e => { e.preventDefault(); saveEd(true); });
+document.getElementById("e-who").addEventListener("change", () => { syncWho(); if(edAt && edAt.i === null){ document.getElementById("e-dex").value = ""; document.getElementById("e-from").value = ""; autoFill(); } });
+document.getElementById("e-sub").addEventListener("change", e => { if(e.target.checked && edAt.i === null) document.getElementById("e-dex").value = ""; });
+document.getElementById("e-roll").addEventListener("input", () => { const v = +document.getElementById("e-roll").value; if(!edRes){ if(v >= 1 && v <= 5) edRes = "C"; else if(v >= 96 && v <= 100) edRes = "F"; } drawRes(); });
+document.addEventListener("change", e => { if(e.target.id === "bsel"){ cur = e.target.value; rnd = 0; ui.who = ""; draw(); } else if(e.target.id === "f-who"){ ui.who = e.target.value; draw(); } });
+document.addEventListener("input", e => { if(e.target.id === "f-q"){ ui.q = e.target.value.trim(); draw(); } });
+document.getElementById("imp-file").addEventListener("change", async e => { const f = e.target.files[0]; if(f) document.getElementById("imp-text").value = await f.text(); });
+document.getElementById("impf").addEventListener("submit", e => {
+  e.preventDefault();
+  try { const n = importData(document.getElementById("imp-text").value, document.getElementById("imp-title").value.trim()); cur = db.battles.at(-1).id; rnd = 0; save(); draw(); document.getElementById("imp").hidden = true; document.getElementById("imp-text").value = ""; toast(`${n}件の戦闘を読み込みました`); }
+  catch(x){ document.getElementById("imp-msg").textContent = "読み込めませんでした: " + x.message; }
+});
+document.addEventListener("keydown", e => { if(e.key === "Escape") document.querySelectorAll("#rcp-modals .ed").forEach(d => d.hidden = true); });
+
+load();
+cur = db.battles[0]?.id || null;
+document.getElementById("rcp").hidden = state.page !== "receipt";
+if(state.page === "receipt") draw();
+
+/* ===== 表のドラッグスクロール(マウス用。タッチは標準スクロール) =====
+   表を掴んで上下左右に動かせる。移動が4px未満ならクリック(行を開く)扱い */
+(function(){
+  let wrap = null, sx = 0, sy = 0, sl = 0, st = 0, moved = false, suppress = false;
+  function stop(){
+    window.removeEventListener("mousemove", onMove, true);
+    window.removeEventListener("mouseup", stop, true);
+    window.removeEventListener("blur", stop);
+    if(wrap) wrap.classList.remove("dragging");
+    if(moved){ suppress = true; setTimeout(() => { suppress = false; }, 0); }
+    wrap = null; moved = false;
+  }
+  function onMove(e){
+    if(!wrap) return;
+    if(e.buttons === 0){ stop(); return; }
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if(!moved){
+      if(Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+      moved = true; wrap.classList.add("dragging");
+      const sel = window.getSelection && window.getSelection(); if(sel) sel.removeAllRanges();
+    }
+    wrap.scrollLeft = sl - dx; wrap.scrollTop = st - dy;
+    e.preventDefault();
+  }
+  document.addEventListener("mousedown", e => {
+    if(e.button !== 0 || !e.target.closest) return;
+    if(e.target.closest("input, select, textarea, button, label, a")) return;
+    const w = e.target.closest(".rdrag");
+    if(!w || (w.scrollWidth <= w.clientWidth && w.scrollHeight <= w.clientHeight)) return;
+    const r = w.getBoundingClientRect();
+    if(e.clientX - r.left - w.clientLeft > w.clientWidth || e.clientY - r.top - w.clientTop > w.clientHeight) return; // スクロールバーの上は触らない
+    wrap = w; sx = e.clientX; sy = e.clientY; sl = w.scrollLeft; st = w.scrollTop; moved = false;
+    e.preventDefault();
+    window.addEventListener("mousemove", onMove, true);
+    window.addEventListener("mouseup", stop, true);
+    window.addEventListener("blur", stop);
+  });
+  window.addEventListener("click", e => { if(suppress){ e.stopPropagation(); e.preventDefault(); suppress = false; } }, true);
+})();
+
+/* ===== 表記の一括置換(行動者の名前・行動・対象・備考) ===== */
+const RPL_F = ["name", "act", "tgt", "note"];
+function rplScope(){ const s = (document.querySelector('input[name="rpl-s"]:checked') || {}).value; return s === "all" ? db.battles : [B()].filter(Boolean); }
+function rplFields(){ return RPL_F.filter(f => { const c = document.querySelector(`[data-rplf="${f}"]`); return c && c.checked; }); }
+function rplCount(){
+  const a = document.getElementById("rpl-a").value, fs = rplFields(); let n = 0, rows = 0;
+  if(!a) return { n, rows };
+  rplScope().forEach(b => b.rounds.forEach(r => r.entries.forEach(e => { let hit = 0; fs.forEach(f => { if(typeof e[f] === "string" && e[f].includes(a)) hit += e[f].split(a).length - 1; }); if(hit){ n += hit; rows++; } })));
+  return { n, rows };
+}
+function rplDraw(){
+  const a = document.getElementById("rpl-a").value, b = document.getElementById("rpl-b").value, { n, rows } = rplCount(), el = document.getElementById("rpl-n");
+  el.innerHTML = !a ? "置き換える前の文字を入れてください" : n ? `<b>${rows}</b>行・<b>${n}</b>か所 が見つかりました(「${esc(a)}」→「${esc(b)}」)` : "見つかりませんでした";
+  document.getElementById("rpl-go").disabled = !a || !n || a === b;
+}
+function rplOpen(){ document.getElementById("rpl").hidden = false; rplDraw(); document.getElementById("rpl-a").focus(); }
+document.getElementById("rplf").addEventListener("input", rplDraw);
+document.getElementById("rplf").addEventListener("change", rplDraw);
+document.getElementById("rplf").addEventListener("submit", e => {
+  e.preventDefault();
+  const a = document.getElementById("rpl-a").value, b = document.getElementById("rpl-b").value, fs = rplFields(), { n } = rplCount();
+  if(!a || !n || !confirm(`「${a}」を「${b}」に ${n}か所 置き換えます。よろしいですか?`)) return;
+  rplScope().forEach(bt => bt.rounds.forEach(r => r.entries.forEach(x => fs.forEach(f => { if(typeof x[f] === "string" && x[f].includes(a)){ const v = x[f].split(a).join(b).trim(); if(v) x[f] = v; else delete x[f]; } }))));
+  save(); draw(); document.getElementById("rpl").hidden = true; toast(`${n}か所を置き換えました`);
+});
+
+/* ===== ポータルとのつなぎ ===== */
+const _rcpRender = render;
+render = function(...a){
+  const r = _rcpRender.apply(this, a), on = state.page === "receipt";
+  document.getElementById("rcp").hidden = !on;
+  if(!on) document.querySelectorAll("#rcp-modals .ed").forEach(d => d.hidden = true);
+  else draw();
+  return r;
+};
+const _rcpMode = setLiveMode;
+setLiveMode = function(m){ _rcpMode(m); if(m === "firestore") rcpSub(); };
+if(typeof liveMode !== "undefined" && liveMode === "firestore") rcpSub();
+
+})();

@@ -771,14 +771,38 @@ function postMeta(p){
 /* 長い本文は折りたたむ(140文字超 または 6行超)。開いた投稿は再描画しても開いたまま */
 const FOLD_CHARS = 140, FOLD_LINES = 6;
 const bdOpen = new Set();
+/* ===== タグ: 本文の「#〇〇」。押すとそのタグの投稿だけになる(URL は #board?tag=〇〇 で共有できる) =====
+   # / ＃ のあとに続く、空白・句読点・括弧・# 以外の文字(30文字まで)。行頭か、空白・句読点・括弧のあとにあるものだけ */
+const TAG_RE = /(^|[\s　、。,.!?！？「」『』()（）【】\[\]])[#＃]([^\s　#＃、。,.!?！？「」『』()（）【】\[\]<>"'&]{1,30})/g;
+const tagKey = t => t.normalize("NFKC").toLowerCase();
+const tagsOf = t => { const out = []; String(t || "").replace(TAG_RE, (m, pre, tg) => { out.push(tg); return m; }); return out; };
+function tagText(t){                                           // 本文を表示用に: 文字は esc し、タグだけボタンにする
+  let h = "", last = 0; const re = new RegExp(TAG_RE.source, "g"); let m;
+  while((m = re.exec(t))){ const at = m.index + m[1].length; h += esc(t.slice(last, at)) + `<button type="button" class="bd-tag${tagKey(m[2]) === state.bdTag ? " on" : ""}" data-bdtag="${esc(m[2])}">#${esc(m[2])}</button>`; last = at + 1 + m[2].length; }
+  return h + esc(t.slice(last));
+}
 function bodyHtml(p){
   const t = p.text || ""; if(!t) return "";
   const lines = t.split("\n"), long = t.length > FOLD_CHARS || lines.length > FOLD_LINES;
-  if(!long) return `<p class="rp-text">${esc(t)}</p>`;
-  if(bdOpen.has(p.id)) return `<p class="rp-text">${esc(t)}</p><button class="lnk bd-fold" data-bdfold="${esc(p.id)}">折りたたむ ▴</button>`;
+  const tags = tagsOf(t).filter((x, i, a) => a.findIndex(y => tagKey(y) === tagKey(x)) === i);
+  if(!long) return `<p class="rp-text">${tagText(t)}</p>`;
+  if(bdOpen.has(p.id)) return `<p class="rp-text">${tagText(t)}</p><button class="lnk bd-fold" data-bdfold="${esc(p.id)}">折りたたむ ▴</button>`;
   const short = lines.slice(0, FOLD_LINES).join("\n").slice(0, FOLD_CHARS).replace(/\s+$/, "");
-  return `<p class="rp-text">${esc(short)}…</p><button class="lnk bd-fold" data-bdfold="${esc(p.id)}">続きを読む ▾</button>`;
+  const shown = tagsOf(short).map(tagKey), rest = tags.filter(x => !shown.includes(tagKey(x)));   // 折りたたんで見えなくなったタグは下に並べる
+  return `<p class="rp-text">${tagText(short)}…</p>${rest.length ? `<div class="bd-tags">${rest.map(x => `<button type="button" class="bd-tag${tagKey(x) === state.bdTag ? " on" : ""}" data-bdtag="${esc(x)}">#${esc(x)}</button>`).join("")}</div>` : ""}<button class="lnk bd-fold" data-bdfold="${esc(p.id)}">続きを読む ▾</button>`;
 }
+/* タグで絞り込む(同じタグをもう一度押すと解除) */
+function setBdTag(t){
+  state.bdTag = t ? tagKey(t) : "";
+  if(state.page === "board") history.replaceState(null, "", location.pathname + location.search + "#board" + (state.bdTag ? "?tag=" + encodeURIComponent(state.bdTag) : ""));
+  drawBoard();
+  if(state.bdTag){ const l = document.getElementById("bd-list"); if(l) l.scrollIntoView({ block:"start", behavior:"smooth" }); }
+}
+document.addEventListener("click", e => {
+  const t = e.target; if(!t.closest) return;
+  const b = t.closest("[data-bdtag]"); if(b){ e.preventDefault(); setBdTag(tagKey(b.dataset.bdtag) === state.bdTag ? "" : b.dataset.bdtag); return; }
+  if(t.closest("#bd-tagx")) setBdTag("");
+});
 function editFormHtml(p){
   const e = bdEdit;
   const act = `<div class="rp-act"><button class="btn rp-send" data-bdesave="${esc(p.id)}">保存する</button><button class="btn" data-bdecancel="1">やめる</button><span id="bd-emsg"></span></div>`;
@@ -875,7 +899,19 @@ function drawBoard(){
   const q = state.bdQ;
   const hay = p => [p.title, p.text, p.url, p.name, p.cat, ...(p.hos || []).map(hoLabel)].join(" ").normalize("NFKC").toLowerCase();
   const qOk = t => !q || hay(t.r).includes(q) || t.rs.some(x => hay(x).includes(q));   // 返信の中身も検索対象
-  const byHo = all.filter(t => hoOk(t) && qOk(t));
+  const tg = state.bdTag, hasTg = p => !p.deleted && tagsOf(p.text).some(x => tagKey(x) === tg);
+  const tagOk = t => !tg || hasTg(t.r) || t.rs.some(hasTg);                // 返信に付いたタグでも出す
+  const byHo = all.filter(t => hoOk(t) && qOk(t) && tagOk(t));
+  /* よく使われているタグ(多い順に12個)と、いま絞り込んでいるタグ */
+  const tc = new Map();
+  posts.filter(p => !p.deleted).forEach(p => new Set(tagsOf(p.text).map(x => { const k = tagKey(x); if(!tc.has(k)) tc.set(k, { t:x, n:0 }); return k; })).forEach(k => tc.get(k).n++));
+  const tb = document.getElementById("bd-tagbar");
+  if(tb){
+    const top = [...tc.entries()].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0], "ja")).slice(0, 12);
+    tb.innerHTML = (tg ? `<span class="bd-tagnow">タグ <b>#${esc((tc.get(tg) || { t:tg }).t)}</b> の投稿だけ表示中 <button type="button" class="lnk" id="bd-tagx">解除</button></span>` : "")
+      + (top.length ? `<span class="bd-taglist"><span class="bd-lbl">タグ</span>${top.map(([k, v]) => `<button type="button" class="bd-tag${k === tg ? " on" : ""}" data-bdtag="${esc(v.t)}">#${esc(v.t)}<small>${v.n}</small></button>`).join("")}</span>` : "");
+    tb.hidden = !tg && !top.length;
+  }
   document.querySelectorAll("[data-bdcat]").forEach(b => {
     const c = b.dataset.bdcat, n = c === "all" ? byHo.length : byHo.filter(t => t.r.cat === c).length;
     b.setAttribute("aria-pressed", String(state.bdCat === c)); b.querySelector("b").textContent = n;
@@ -921,13 +957,13 @@ function boardHtml(){
       <label>タイトル<input id="bd-title" maxlength="80" autocomplete="off" placeholder="例: 後日談の小話"></label>
       <label>URL(任意)<input id="bd-url" type="url" maxlength="500" autocomplete="off" placeholder="https://"></label>
     </div>
-    <textarea id="bd-text" class="bd-text" maxlength="1000" rows="3" placeholder="ひとこと・本文(任意)"></textarea>
+    <textarea id="bd-text" class="bd-text" maxlength="1000" rows="3" placeholder="ひとこと・本文(任意)。「#タグ」と書くとタグになります"></textarea>
     ${attHtml("new", IMG_MAX.post, "board")}
     <div class="rp-act"><button class="btn rp-send" id="bd-send">投稿</button><span id="bd-msg" role="status"></span>${liveStatusHtml()}</div>
     </div>
     <div class="rp-err" id="bd-err" hidden></div>
   </div>
-  <div class="hcard rp-list"><div class="bd-filter">${chips}<input id="bd-q" class="bd-q" type="search" placeholder="掲示板を検索" aria-label="掲示板を検索" value="${esc(state.bdQRaw || "")}" autocomplete="off"><label class="bd-hof">関連HO<select id="bd-hof">${hof}</select></label></div><div id="bd-list"></div></div>`;
+  <div class="hcard rp-list"><div class="bd-filter">${chips}<input id="bd-q" class="bd-q" type="search" placeholder="掲示板を検索" aria-label="掲示板を検索" value="${esc(state.bdQRaw || "")}" autocomplete="off"><label class="bd-hof">関連HO<select id="bd-hof">${hof}</select></label></div><div class="bd-tagbar" id="bd-tagbar" hidden></div><div id="bd-list"></div></div>`;
 }
 function syncHoSel(){
   const sel = state.bdHos;
@@ -1321,8 +1357,8 @@ function darken(hex, f){ const m = /^#([0-9a-f]{6})$/i.exec(hex); if(!m) return 
 const accent = d => !d.hex ? "#9db6c2" : (lum(d.hex) > 0.6 ? darken(d.hex, 0.78) : d.hex);
 
 /* ===== 状態 ===== */
-const PAGE_HASH = { chars:"", skills:"#data", height:"#height", board:"#board", reports:"#reports" };
-const state = { page:"chars", view:"card", q:"", sex:"all", range:"all", cat:"all", trait:"all", sort:"ho", cols:"auto", skSort:{key:"ho", dir:1}, hSort:"ho", hAge:true, hSel:null, showSt:true, showSk:true, showIni:true, showCat:true, showSan:true, showHm:true, showFx:true, edit:false, hurtHp:false, hurtMp:false, fxF:[], fxN:[], bdCat:"all", replyTo:null, rpCat:"ステータス", bdHos:[], bdHo:"all", editId:null, bdQ:"", bdQRaw:"", bdForm:false };
+const PAGE_HASH = { chars:"", skills:"#data", receipt:"#receipt", height:"#height", board:"#board", reports:"#reports" };
+const state = { page:"chars", view:"card", q:"", sex:"all", range:"all", cat:"all", trait:"all", sort:"ho", cols:"auto", skSort:{key:"ho", dir:1}, hSort:"ho", hAge:true, hSel:null, showSt:true, showSk:true, showIni:true, showCat:true, showSan:true, showHm:true, showFx:true, edit:false, hurtHp:false, hurtMp:false, fxF:[], fxN:[], bdCat:"all", replyTo:null, rpCat:"ステータス", bdHos:[], bdHo:"all", editId:null, bdQ:"", bdQRaw:"", bdForm:false, bdTag:"" };
 let current = []; // 現在表示中の配列
 let openHo = null;
 
@@ -1374,7 +1410,7 @@ $("#reset").addEventListener("click", () => {
 });
 function setPage(p){
   state.page = p;
-  history.replaceState(null, "", location.pathname + location.search + PAGE_HASH[p]);
+  history.replaceState(null, "", location.pathname + location.search + PAGE_HASH[p] + (p === "board" && state.bdTag ? "?tag=" + encodeURIComponent(state.bdTag) : ""));
   render();
 }
 document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => setPage(b.dataset.p)));
@@ -1802,6 +1838,7 @@ function render(){
   saveUi();
   if(state.page === "reports"){ main.innerHTML = reportsHtml(); drawReports(); return; }
   if(state.page === "board"){ main.innerHTML = boardHtml(); syncHoSel(); drawBoard(); return; }
+  if(state.page === "receipt"){ main.innerHTML = ""; return; }   // 戦闘レシートは js/receipt.js が #rcp に描く
   if(!current.length){ main.innerHTML = '<div class="empty">条件に合うキャラクターがいません</div>'; return; }
   main.innerHTML = state.page === "height" ? heightHtml()
     : !chars ? tableHtml(current)
@@ -1993,7 +2030,7 @@ function openModal(ho){
 function closeModal(){
   setOverlay(false);
   openHo = null;
-  history.replaceState(null, "", location.pathname + location.search + PAGE_HASH[state.page]);
+  history.replaceState(null, "", location.pathname + location.search + PAGE_HASH[state.page] + (state.page === "board" && state.bdTag ? "?tag=" + encodeURIComponent(state.bdTag) : ""));
 }
 function step(dir){
   const list = current.length ? current : D;
@@ -2027,7 +2064,8 @@ window.addEventListener("hashchange", () => {
   const m = /^#HO(\d+)$/.exec(location.hash);
   if(m) openModal(parseInt(m[1], 10));
   else {
-    const p = (location.hash === "#data" || location.hash === "#skills") ? "skills" : location.hash === "#height" ? "height" : location.hash === "#reports" ? "reports" : location.hash === "#board" ? "board" : "chars";
+    const p = (location.hash === "#data" || location.hash === "#skills") ? "skills" : location.hash === "#height" ? "height" : location.hash === "#receipt" ? "receipt" : location.hash === "#reports" ? "reports" : location.hash.startsWith("#board") ? "board" : "chars";
+    if(p === "board"){ const m2 = /[?&]tag=([^&]*)/.exec(location.hash); const tg = m2 ? tagKey(decodeURIComponent(m2[1])) : ""; if(tg !== state.bdTag){ state.bdTag = tg; if(state.page === "board") drawBoard(); } }
     if(openHo !== null) { setOverlay(false); openHo = null; }
     if(p !== state.page){ state.page = p; render(); }
   }
@@ -2066,8 +2104,9 @@ function loadUi(){
 loadUi();
 if(location.hash === "#data" || location.hash === "#skills") state.page = "skills";   // #skills は旧URL(ブックマーク用に残す)
 else if(location.hash === "#height") state.page = "height";
+else if(location.hash === "#receipt") state.page = "receipt";
 else if(location.hash === "#reports") state.page = "reports";
-else if(location.hash === "#board") state.page = "board";
+else if(location.hash.startsWith("#board")){ state.page = "board"; const m = /[?&]tag=([^&]*)/.exec(location.hash); if(m) try { state.bdTag = tagKey(decodeURIComponent(m[1])); } catch(e){} }
 render();
 drawReports();
 document.getElementById("lhelp").innerHTML = LOGIN_HELP;

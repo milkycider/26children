@@ -425,6 +425,17 @@ body[data-page="board"] .count{visibility:hidden}
 .bd-text:focus, .bd-rform input:focus, .bd-rform textarea:focus{outline:2px solid var(--accent); outline-offset:0}
 .bd-filter{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px}
 .bd-filter .chip b{font-weight:400; opacity:.75; margin-left:2px}
+/* タグ */
+.bd-tag{display:inline; border:0; background:none; padding:0 1px; margin:0; font:inherit; color:var(--accent); cursor:pointer; border-radius:4px}
+.bd-tag:hover{text-decoration:underline}
+.bd-tag.on{background:var(--accent); color:#fff; padding:0 4px}
+.bd-tags{display:flex; flex-wrap:wrap; gap:2px 8px; margin-top:4px; font-size:13px}
+.bd-tagbar{display:flex; flex-direction:column; gap:6px; margin:-4px 0 12px; font-size:13px}
+.bd-taglist{display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px}
+.bd-taglist .bd-tag{border:1px solid var(--line); background:#fff; border-radius:999px; padding:1px 9px; font-size:12.5px}
+.bd-taglist .bd-tag.on{background:var(--accent); border-color:var(--accent); color:#fff}
+.bd-taglist .bd-tag small{margin-left:4px; opacity:.7; font-size:11px}
+.bd-tagnow{background:var(--accent-soft, #e3f4fb); border:1px solid var(--accent); border-radius:8px; padding:4px 10px}
 .rp.bd{border-left-color:var(--accent)}
 .bd-title{margin-top:6px; font-size:16px; font-weight:700; line-height:1.5; word-break:break-word}
 .bd-title a{color:#0f6f9c; text-decoration:underline; text-underline-offset:3px}
@@ -799,3 +810,191 @@ body[data-page="skills"] .sitefoot{width:100%; box-sizing:border-box; padding-bo
   body[data-page="skills"] #main{padding:8px 12px 6px}
 }
 
+
+/* ===== 戦闘レシート(js/receipt.js) =====
+   データ一覧と同じく、ページ自体はスクロールさせず、表の枠を「画面 − 上のメニュー − フッター」の高さにする */
+body[data-page="receipt"] .controls, body[data-page="receipt"] .count{visibility:hidden}
+body[data-page="receipt"] .controls{display:none}
+body[data-page="receipt"]{height:100vh; height:100dvh; overflow:hidden; display:flex; flex-direction:column}
+body[data-page="receipt"] > header.top, body[data-page="receipt"] > nav.tabs, body[data-page="receipt"] > .sitefoot{flex:none; width:100%}
+body[data-page="receipt"] #main, body[data-page="receipt"] .pagehint{display:none}
+#rcp{max-width:var(--w); width:100%; margin:0 auto; padding:14px 20px 10px; box-sizing:border-box}
+body[data-page="receipt"] #rcp{flex:1; min-height:0; display:flex; flex-direction:column}
+#rcp > *{flex:none}
+#rcp > .tw{flex:1 1 auto; min-height:120px; max-height:none}
+@media (max-width:700px){ #rcp{padding:8px 12px 6px} }
+
+#rcp, #rcp-modals{
+  --bg:#dff3f9; --panel:#fff; --panel2:#ecf8fc; --line:#bfe0ec; --text:#123b4f; --muted:#5f8798; --accent:#1fa2d3; --accent-soft:rgba(31,162,211,.12);
+  --ok:#1a7f4b; --ng:#7b8a93; --cr:#c98a00; --fb:#d6453d;
+  --font-body:"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;
+  --font-en:"Quicksand","Zen Maru Gothic","Hiragino Sans",sans-serif;
+}
+#rcp button, #rcp-modals button, #rcp input, #rcp-modals input, #rcp select, #rcp-modals select, #rcp textarea, #rcp-modals textarea{font:inherit; color:inherit}
+#rcp .rx-sub, #rcp-modals .rx-sub{font-size:12px; color:var(--muted)}
+#rcp .rx-card, #rcp-modals .rx-card{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px 14px; margin-top:12px}
+#rcp .rx-btn, #rcp-modals .rx-btn{border:1px solid var(--line); background:var(--panel2); border-radius:10px; padding:6px 12px; cursor:pointer; white-space:nowrap}
+#rcp .rx-btn:hover, #rcp-modals .rx-btn:hover{border-color:var(--accent)}
+#rcp .rx-btn.pri, #rcp-modals .rx-btn.pri{background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700}
+#rcp .rx-btn.rx-sm, #rcp-modals .rx-btn.rx-sm{padding:3px 9px; font-size:12px; border-radius:8px}
+#rcp .rx-btn.danger, #rcp-modals .rx-btn.danger{color:var(--fb)}
+#rcp .rx-btn:disabled, #rcp-modals .rx-btn:disabled{opacity:.45; cursor:not-allowed}
+#rcp .row, #rcp-modals .row{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+#rcp .sp, #rcp-modals .sp{flex:1}
+#rcp select, #rcp-modals select, #rcp input[type=text], #rcp-modals input[type=text], #rcp input[type=number], #rcp-modals input[type=number], #rcp textarea, #rcp-modals textarea{border:1px solid var(--line); border-radius:8px; padding:6px 8px; background:#fff}
+#rcp .bsel, #rcp-modals .bsel{min-width:220px; font-weight:700}
+/* ラウンドのタブ */
+#rcp .rx-tabs, #rcp-modals .rx-tabs{display:flex; flex-wrap:wrap; gap:6px; margin-top:12px}
+#rcp .tab, #rcp-modals .tab{border:1px solid var(--line); background:#fff; border-radius:999px; padding:5px 14px; cursor:pointer; font-family:var(--font-en); font-weight:700}
+#rcp .tab.on, #rcp-modals .tab.on{background:var(--accent); border-color:var(--accent); color:#fff}
+#rcp .tab.add, #rcp-modals .tab.add{border-style:dashed; color:var(--muted); font-family:var(--font-body); font-weight:500}
+/* 絞り込み */
+#rcp .flt, #rcp-modals .flt{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:10px; font-size:13px}
+#rcp .rx-chip, #rcp-modals .rx-chip{border:1px solid var(--line); background:#fff; border-radius:999px; padding:3px 11px; cursor:pointer; font-size:13px}
+#rcp .rx-chip[aria-pressed=true], #rcp-modals .rx-chip[aria-pressed=true]{background:var(--accent-soft); border-color:var(--accent); font-weight:700}
+#rcp .sum, #rcp-modals .sum{font-size:12px; color:var(--muted)}
+#rcp .sum b, #rcp-modals .sum b{color:var(--text)}
+/* 表 */
+#rcp .tw, #rcp-modals .tw{overflow:auto; margin-top:10px; border:1px solid var(--line); border-radius:12px; background:#fff; max-height:calc(100dvh - 120px)}
+#rcp table, #rcp-modals table{border-collapse:separate; border-spacing:0; width:100%; font-size:13px}
+#rcp th, #rcp-modals th, #rcp td, #rcp-modals td{padding:6px 8px; border-bottom:1px solid var(--line); text-align:left; vertical-align:middle}
+#rcp thead th, #rcp-modals thead th{position:sticky; top:0; z-index:3; background:var(--panel2); font-size:12px; color:var(--muted); white-space:nowrap}
+#rcp tbody tr, #rcp-modals tbody tr{cursor:pointer}
+#rcp tbody tr:hover td, #rcp-modals tbody tr:hover td{background:#f4fbfe}
+#rcp td.n, #rcp-modals td.n{font-family:var(--font-en); color:var(--muted); text-align:right; width:34px}
+#rcp td.dex, #rcp-modals td.dex{font-family:var(--font-en); text-align:right; width:52px; color:var(--muted)}
+#rcp td.who, #rcp-modals td.who{white-space:nowrap; box-shadow:inset 4px 0 0 var(--c, transparent); padding-left:12px; min-width:130px}
+/* 名前の後ろに、立ち絵の顔のあたりを薄く(左右は溶かす) */
+#rcp td.who, #rcp-modals td.who{position:relative; overflow:hidden}
+#rcp .who .face, #rcp-modals .who .face{position:absolute; top:0; bottom:0; left:36px; right:0; overflow:hidden; pointer-events:none; opacity:.32;
+  -webkit-mask-image:linear-gradient(to right, transparent 0, #000 30%, #000 70%, transparent 100%); mask-image:linear-gradient(to right, transparent 0, #000 30%, #000 70%, transparent 100%)}
+#rcp .who .face img, #rcp-modals .who .face img{position:absolute; left:50%; top:50%; max-width:none; height:auto}
+#rcp .who .tx, #rcp-modals .who .tx{position:relative}
+#rcp .who .rx-hon, #rcp-modals .who .rx-hon{font-family:var(--font-en); font-size:11px; color:var(--muted); margin-right:4px}
+#rcp .who .nm, #rcp-modals .who .nm{font-weight:700}
+#rcp .tag, #rcp-modals .tag{display:inline-block; font-size:10px; padding:0 5px; border-radius:4px; background:#f1e9e9; color:#9a4b45; margin-left:4px; vertical-align:1px}
+#rcp td.mv, #rcp-modals td.mv{white-space:nowrap; font-family:var(--font-en); width:96px}
+#rcp td.mp, #rcp-modals td.mp{text-align:center; width:40px; font-family:var(--font-en)}
+#rcp td.act, #rcp-modals td.act{min-width:120px}
+#rcp td.roll, #rcp-modals td.roll{text-align:right; width:44px; font-family:var(--font-en); font-weight:700}
+#rcp td.res, #rcp-modals td.res{text-align:center; width:40px}
+#rcp td.tgt, #rcp-modals td.tgt{min-width:90px}
+#rcp td.note, #rcp-modals td.note{min-width:160px; color:#35596b; font-size:12.5px}
+#rcp tr.subr td.who, #rcp-modals tr.subr td.who{padding-left:26px}
+#rcp tr.subr td.who::before, #rcp-modals tr.subr td.who::before{content:"↳ "; color:var(--muted)}
+#rcp tr.subr td, #rcp-modals tr.subr td{background:#fbfdfe}
+#rcp .rb, #rcp-modals .rb{display:inline-grid; place-items:center; min-width:24px; height:22px; padding:0 5px; border-radius:6px; font-weight:700; font-size:12px; font-family:var(--font-en)}
+#rcp .rb.o, #rcp-modals .rb.o{color:var(--ok); background:#e5f5ec}
+#rcp .rb.x, #rcp-modals .rb.x{color:var(--ng); background:#eef1f3}
+#rcp .rb.C, #rcp-modals .rb.C{color:#fff; background:var(--cr)}
+#rcp .rb.F, #rcp-modals .rb.F{color:#fff; background:var(--fb)}
+#rcp tr.rC td.roll, #rcp-modals tr.rC td.roll{color:var(--cr)} #rcp tr.rF td.roll, #rcp-modals tr.rF td.roll{color:var(--fb)}
+#rcp .rx-empty, #rcp-modals .rx-empty{padding:22px; text-align:center; color:var(--muted)}
+#rcp .rhead td, #rcp-modals .rhead td{background:var(--panel2); font-weight:700; cursor:default; font-family:var(--font-en)}
+/* スマホ: 行をカード状に */
+@media (max-width:540px){   /* 携帯の幅だけカード型(それより広ければ表のまま。横にはみ出す分は掴んでスクロール) */
+  #rcp .tw, #rcp-modals .tw{border:0; background:transparent; max-height:none}
+  #rcp table, #rcp-modals table, #rcp tbody, #rcp-modals tbody{display:block}
+  #rcp thead, #rcp-modals thead{display:none}
+  #rcp tbody tr, #rcp-modals tbody tr{display:grid; grid-template-columns:auto 1fr auto; gap:2px 8px; background:#fff; border:1px solid var(--line); border-radius:10px; padding:8px 10px 8px 14px; margin-bottom:6px; box-shadow:inset 4px 0 0 var(--c, transparent)}
+  #rcp tbody tr.rhead, #rcp-modals tbody tr.rhead{display:block; background:none; border:0; box-shadow:none; padding:8px 2px 2px}
+  #rcp td, #rcp-modals td{border:0; padding:0; background:none !important; box-shadow:none !important}
+  #rcp td.n, #rcp-modals td.n{grid-row:1; grid-column:1; text-align:left}
+  #rcp td.who, #rcp-modals td.who{grid-row:1; grid-column:2; padding-left:0; min-width:0}
+  #rcp td.res, #rcp-modals td.res{grid-row:1; grid-column:3}
+  #rcp td.dex, #rcp-modals td.dex, #rcp td.mp, #rcp-modals td.mp{display:none}
+  #rcp td.mv, #rcp-modals td.mv, #rcp td.act, #rcp-modals td.act, #rcp td.roll, #rcp-modals td.roll, #rcp td.tgt, #rcp-modals td.tgt, #rcp td.note, #rcp-modals td.note{grid-column:1 / -1; text-align:left; width:auto; min-width:0}
+  #rcp td.mv:empty, #rcp-modals td.mv:empty, #rcp td.act:empty, #rcp-modals td.act:empty, #rcp td.roll:empty, #rcp-modals td.roll:empty, #rcp td.tgt:empty, #rcp-modals td.tgt:empty, #rcp td.note:empty, #rcp-modals td.note:empty{display:none}
+  #rcp td.mv::before, #rcp-modals td.mv::before{content:"移動 "; color:var(--muted); font-size:11px}
+  #rcp td.roll::before, #rcp-modals td.roll::before{content:"出目 "; color:var(--muted); font-size:11px; font-weight:400}
+  #rcp td.tgt::before, #rcp-modals td.tgt::before{content:"対象 "; color:var(--muted); font-size:11px}
+  #rcp td.act .mpi, #rcp-modals td.act .mpi{display:inline}
+  #rcp tr.subr, #rcp-modals tr.subr{margin-left:16px}
+  #rcp tr.subr td.who, #rcp-modals tr.subr td.who{padding-left:0}
+  /* カードのときは、顔をカード全体の右側に大きめに出す(名前の行だけだと細い帯になってしまうため) */
+  #rcp tbody tr, #rcp-modals tbody tr{position:relative; overflow:hidden}
+  #rcp td.who, #rcp-modals td.who{position:static; overflow:visible}
+  #rcp td.n, #rcp-modals td.n, #rcp td.res, #rcp-modals td.res, #rcp td.mv, #rcp-modals td.mv, #rcp td.act, #rcp-modals td.act, #rcp td.roll, #rcp-modals td.roll, #rcp td.tgt, #rcp-modals td.tgt, #rcp td.note, #rcp-modals td.note{position:relative}
+  #rcp .who .face, #rcp-modals .who .face{left:auto; right:0; width:58%; transform:scale(1.3); transform-origin:50% 50%; opacity:.26;
+    -webkit-mask-image:linear-gradient(to right, transparent 0, #000 45%, #000 80%, transparent 100%); mask-image:linear-gradient(to right, transparent 0, #000 45%, #000 80%, transparent 100%)}
+}
+#rcp .mpi, #rcp-modals .mpi{display:none; font-size:11px; color:var(--muted); margin-left:6px}
+/* 入力フォーム */
+#rcp .ed, #rcp-modals .ed{position:fixed; inset:0; z-index:50; background:rgba(10,40,55,.35); display:grid; place-items:center; padding:12px}
+#rcp .ed form, #rcp-modals .ed form{width:min(720px,100%); max-height:calc(100dvh - 24px); overflow:auto; background:#fff; border-radius:16px; border:1px solid var(--line); border-left:6px solid var(--accent); padding:14px 16px 16px; box-shadow:0 18px 50px rgba(10,40,55,.3)}
+#rcp .ed h2, #rcp-modals .ed h2{margin:0 0 8px; font-size:16px}
+#rcp .g, #rcp-modals .g{display:grid; grid-template-columns:repeat(6, 1fr); gap:8px 10px}
+#rcp .g label, #rcp-modals .g label{display:flex; flex-direction:column; gap:3px; font-size:12px; color:var(--muted)}
+#rcp .g label > input, #rcp-modals .g label > input, #rcp .g label > select, #rcp-modals .g label > select, #rcp .g label > textarea, #rcp-modals .g label > textarea{color:var(--text); font-size:14px; width:100%}
+#rcp .c2, #rcp-modals .c2{grid-column:span 2} #rcp .c3, #rcp-modals .c3{grid-column:span 3} #rcp .c4, #rcp-modals .c4{grid-column:span 4} #rcp .c6, #rcp-modals .c6{grid-column:1 / -1}
+@media (max-width:600px){ #rcp .g, #rcp-modals .g{grid-template-columns:repeat(2, 1fr)} #rcp .c3, #rcp-modals .c3, #rcp .c4, #rcp-modals .c4{grid-column:1 / -1} #rcp .c2, #rcp-modals .c2{grid-column:span 1} }
+#rcp .rbs, #rcp-modals .rbs{display:flex; gap:6px; flex-wrap:wrap}
+#rcp .rbs button, #rcp-modals .rbs button{border:1px solid var(--line); background:#fff; border-radius:8px; padding:5px 12px; cursor:pointer; font-weight:700; font-family:var(--font-en)}
+#rcp .rbs button.on.o, #rcp-modals .rbs button.on.o{background:var(--ok); border-color:var(--ok); color:#fff}
+#rcp .rbs button.on.x, #rcp-modals .rbs button.on.x{background:var(--ng); border-color:var(--ng); color:#fff}
+#rcp .rbs button.on.C, #rcp-modals .rbs button.on.C{background:var(--cr); border-color:var(--cr); color:#fff}
+#rcp .rbs button.on.F, #rcp-modals .rbs button.on.F{background:var(--fb); border-color:var(--fb); color:#fff}
+#rcp .rbs button.on.n, #rcp-modals .rbs button.on.n{background:var(--panel2); border-color:var(--accent)}
+#rcp .hint, #rcp-modals .hint{font-size:11px; color:var(--muted)}
+#rcp .edact, #rcp-modals .edact{display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; align-items:center}
+#rcp .chk, #rcp-modals .chk{display:flex !important; flex-direction:row !important; align-items:center; gap:6px; color:var(--text) !important; font-size:13px !important}
+#rcp .g label.chk > input, #rcp-modals .g label.chk > input{width:auto; margin:0}
+/* 対象の選択パネル(複数選べる) */
+#rcp .tgtw, #rcp-modals .tgtw{display:flex; flex-direction:column; gap:3px}
+#rcp .tgt-in, #rcp-modals .tgt-in{display:flex}
+#rcp .tgt-in input, #rcp-modals .tgt-in input{flex:1; border-radius:8px 0 0 8px; font-size:14px}
+#rcp .tgt-tg, #rcp-modals .tgt-tg{border:1px solid var(--line); border-left:0; background:var(--panel2); border-radius:0 8px 8px 0; padding:0 12px; cursor:pointer; font-size:11px; color:var(--muted)}
+#rcp .tgt-tg[aria-expanded=true], #rcp-modals .tgt-tg[aria-expanded=true]{background:var(--accent); color:#fff; border-color:var(--accent)}
+#rcp .tgt-pn, #rcp-modals .tgt-pn{border:1px solid var(--line); border-radius:10px; padding:8px 10px; background:#fbfdfe; max-height:260px; overflow:auto}
+#rcp .tgt-pn #tgt-q, #rcp-modals .tgt-pn #tgt-q{width:100%; margin-bottom:6px; font-size:13px}
+#rcp .tgt-h, #rcp-modals .tgt-h{font-size:11px; color:var(--muted); margin:6px 0 3px}
+#rcp .tgt-ch, #rcp-modals .tgt-ch{display:flex; flex-wrap:wrap; gap:4px}
+#rcp .tgt-ch button, #rcp-modals .tgt-ch button{font-size:12px; border:1px solid var(--line); background:#fff; border-radius:999px; padding:2px 10px 2px 8px; cursor:pointer; box-shadow:inset 3px 0 0 var(--c, transparent)}
+#rcp .tgt-ch button.on, #rcp-modals .tgt-ch button.on{background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700}
+#rcp .tgt-ch.ini button, #rcp-modals .tgt-ch.ini button{min-width:26px; padding:2px 6px; font-family:var(--font-en); font-weight:700; text-align:center}
+#rcp .tgt-ch .arw, #rcp-modals .tgt-ch .arw{font-weight:700}
+#rcp .tgt-ch button.ab, #rcp-modals .tgt-ch button.ab{border-color:var(--accent); color:#0f6f93; font-weight:700}
+#rcp .tgt-ch button.ab.on, #rcp-modals .tgt-ch button.ab.on{color:#fff}
+/* 表の対象: 頭文字の札 */
+#rcp .ip, #rcp-modals .ip{display:inline-grid; place-items:center; min-width:17px; height:17px; padding:0 3px; border-radius:4px; font:700 11px/1 var(--font-en); border:1px solid rgba(0,0,0,.12); margin:0 1px}
+#rcp .tk, #rcp-modals .tk{white-space:nowrap} #rcp .tk .ar, #rcp-modals .tk .ar{margin:0 2px; color:var(--muted)} #rcp .tk .sx, #rcp-modals .tk .sx{font-size:11px; color:var(--muted); margin-left:1px}
+#rcp .tgt .sep, #rcp-modals .tgt .sep{color:var(--muted)}
+#rcp .ac, #rcp-modals .ac{display:flex; flex-wrap:wrap; gap:4px; margin-top:3px}
+#rcp .ac button, #rcp-modals .ac button{font-size:11px; border:1px solid var(--line); background:var(--panel2); border-radius:999px; padding:1px 8px; cursor:pointer}
+/* 読み込み */
+#rcp .imp textarea, #rcp-modals .imp textarea{width:100%; min-height:180px; font-family:ui-monospace, monospace; font-size:12px}
+#rcp .toast, #rcp-modals .toast{position:fixed; left:50%; bottom:20px; transform:translateX(-50%); z-index:60; background:#123b4f; color:#fff; padding:9px 16px; border-radius:10px; font-size:13px}
+#rcp .fc-wrap, #rcp-modals .fc-wrap{display:grid; grid-template-columns:minmax(0, 300px) 1fr; gap:12px; margin-top:10px; align-items:start}
+@media (max-width:600px){ #rcp .fc-wrap, #rcp-modals .fc-wrap{grid-template-columns:1fr} }
+#rcp .fc-pic, #rcp-modals .fc-pic{position:relative; cursor:crosshair; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#fafcfd}
+#rcp .fc-pic img, #rcp-modals .fc-pic img{display:block; width:100%; max-height:60vh; object-fit:contain}
+#rcp .fc-x, #rcp-modals .fc-x{position:absolute; width:22px; height:22px; margin:-11px 0 0 -11px; border:2px solid #d6453d; border-radius:50%; box-shadow:0 0 0 2px #fff; pointer-events:none}
+#rcp .abl, #rcp-modals .abl{border:0; background:none; padding:0; font:inherit; color:inherit; cursor:help; text-decoration:underline dotted var(--muted); text-underline-offset:3px}
+#rcp .abl:hover, #rcp-modals .abl:hover{color:var(--accent)}
+#rcp .ab-line, #rcp-modals .ab-line{display:block; font-size:11px; color:var(--muted); margin-top:3px}
+#rcp .rx-lnk, #rcp-modals .rx-lnk{border:0; background:none; color:var(--accent); cursor:pointer; padding:0; font-size:11px; text-decoration:underline}
+#rcp .ab-t, #rcp-modals .ab-t{border-left:6px solid var(--c); padding-left:8px}
+#rcp .ab-m, #rcp-modals .ab-m{display:flex; flex-wrap:wrap; gap:6px 14px; font-size:13px; margin:6px 0}
+#rcp .ab-x, #rcp-modals .ab-x{white-space:pre-wrap; font-size:14px; line-height:1.7; background:var(--panel2); border-radius:10px; padding:10px 12px}
+#rcp #ab form, #rcp-modals #ab form{z-index:2}
+@media (max-width:760px){
+  #rcp .rx-card, #rcp-modals .rx-card{margin-top:6px; padding:8px 10px}
+  #rcp .rx-tabs, #rcp-modals .rx-tabs{margin-top:8px; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none}
+  #rcp .rx-tabs::-webkit-scrollbar, #rcp-modals .rx-tabs::-webkit-scrollbar, #rcp .flt::-webkit-scrollbar, #rcp-modals .flt::-webkit-scrollbar{display:none}
+  #rcp .rx-tabs > *, #rcp-modals .rx-tabs > *, #rcp .flt > *, #rcp-modals .flt > *{flex:none}
+  #rcp .flt, #rcp-modals .flt{margin-top:6px; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none}   /* 絞り込みは1行にして横にスワイプ */
+  #rcp .rx-card > .row, #rcp-modals .rx-card > .row{flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none}   /* 戦闘の選択と操作ボタンも1行にして横にスワイプ */
+  #rcp .rx-card > .row::-webkit-scrollbar, #rcp-modals .rx-card > .row::-webkit-scrollbar{display:none}
+  #rcp .rx-card > .row > *, #rcp-modals .rx-card > .row > *{flex:none}
+  #rcp .rx-card > .row .sp, #rcp-modals .rx-card > .row .sp{display:none}
+  #rcp .bsel, #rcp-modals .bsel{min-width:0; max-width:62vw}
+  #rcp #addbar .hint, #rcp-modals #addbar .hint{display:none}
+
+}
+#rcp .rdrag, #rcp-modals .rdrag{cursor:grab}
+#rcp .rdrag.dragging, #rcp-modals .rdrag.dragging, #rcp .rdrag.dragging *, #rcp-modals .rdrag.dragging *{cursor:grabbing !important; user-select:none; -webkit-user-select:none}
+
+/* 一括置換 */
+#rcp-modals .rpl-ck{display:flex; flex-wrap:wrap; gap:4px 14px}
+#rcp-modals .rpl-n{font-size:13px; min-height:1.4em; margin:10px 0 0}
+#rcp-modals .rpl-n b{color:var(--accent)}
