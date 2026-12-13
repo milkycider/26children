@@ -219,6 +219,22 @@ td.fxc{white-space:nowrap; text-align:center; min-width:42px}
 .fx{display:inline-grid; place-items:center; width:20px; height:20px; margin:0 1px; padding:0; border-radius:6px; font-family:inherit; font-weight:700; font-size:11px; line-height:1; border:1px dashed #c4cfd5; background:#fff; color:#b3c0c7; vertical-align:middle}
 button.fx{cursor:pointer}
 .fx-gap{visibility:hidden}
+/* 残り回数(獣・保)と HO10 の取った能力 */
+.fx-sub{margin-top:3px; white-space:nowrap}
+.fx-sub .fx-cnt, .fx-sub .fx-jk{margin:0 1px}
+.fx-cnt{display:inline-flex; align-items:center; gap:1px; height:20px; margin:0 1px 0 4px; padding:0 5px; border-radius:6px; font-weight:700; font-size:11px; line-height:1; vertical-align:middle; border:1px solid #d9c27a; background:#fff6d8; color:#7a5a00; font-variant-numeric:tabular-nums}
+.fx-cnt.edit{background:#fff; border-style:dashed; color:#7a5a00; padding:0 2px 0 5px}
+.lv.xs{width:26px; padding:2px 1px; font-size:11.5px}
+.fx-jk{display:inline-flex; align-items:center; gap:2px; height:20px; margin:0 1px 0 4px; padding:0 5px; border-radius:6px; font:inherit; font-weight:700; font-size:10.5px; line-height:1; vertical-align:middle; border:1px dashed #c4cfd5; background:#fff; color:#7f939d; cursor:pointer}
+.fx-jk.on{border:1px solid var(--line); color:var(--text)}
+.fx-jk i{font-style:normal; display:inline-grid; place-items:center; min-width:14px; height:14px; padding:0 2px; border-radius:4px; background:var(--fxc); color:var(--fxt); font-size:10px}
+td.maruc{text-align:center}
+.jk-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:6px; margin-top:8px}
+.jk-b{text-align:left; border:1px solid var(--line); background:#fff; border-radius:8px; padding:5px 8px 5px 10px; cursor:pointer; font:inherit; font-size:13px; box-shadow:inset 4px 0 0 var(--c)}
+.jk-b small, .jk-list small{display:block; font-size:11px; color:var(--muted)}
+.jk-b.on{background:var(--accent-soft, #e3f4fb); border-color:var(--accent); font-weight:700}
+.jk-list{list-style:none; padding:0; margin:8px 0 0; display:grid; gap:6px}
+.jk-list li{border:1px solid var(--line); border-radius:8px; padding:5px 8px 5px 12px; box-shadow:inset 4px 0 0 var(--c)}
 .fx-note{--fxc:#55626b; --fxt:#fff; margin-left:4px}
 .fx-armor{--fxc:#3f6f86; --fxt:#fff}
 #memo-in{width:100%; box-sizing:border-box; font:inherit; font-size:14px; padding:8px 10px; border:1px solid var(--line); border-radius:8px}
@@ -281,7 +297,8 @@ th.gb, td.gb{border-left:1px solid var(--line)}
 .lvm b.bad{color:#d6453d}
 
 /* 不具合報告ページ */
-body[data-page="reports"] .controls, body[data-page="reports"] .count{display:none}
+body[data-page="reports"] .controls{display:none}
+body[data-page="reports"] .count{visibility:hidden}   /* 消さずに見えなくするだけ(上のメニューの高さがページで変わらないように) */
 .rbadge{display:inline-block; margin-left:6px; min-width:18px; padding:0 5px; border-radius:99px; background:#d6453d; color:#fff; font-size:11px; font-weight:700; line-height:18px; letter-spacing:0; vertical-align:2px}
 [hidden]{display:none !important}   /* display指定のある要素でも hidden 属性で確実に隠す */
 .rp-form{margin-bottom:14px}
@@ -344,7 +361,8 @@ body[data-page="reports"] .controls, body[data-page="reports"] .count{display:no
 .nw-k.info{background:#fdf0dc; color:#9a5c00}
 .nw-new{color:#d6453d; font-weight:700; font-size:11px}
 .nw p{margin:5px 0 0; font-size:14px; line-height:1.7; white-space:pre-wrap}
-body[data-page="board"] .controls, body[data-page="board"] .count{display:none}
+body[data-page="board"] .controls{display:none}
+body[data-page="board"] .count{visibility:hidden}
 /* 掲示板 */
 .bd-req{color:#0f6f9c}
 .bd-edited{font-size:11px}
@@ -447,17 +465,16 @@ body[data-page="board"] .controls, body[data-page="board"] .count{display:none}
 @media (max-width:700px){ .lhelp{position:fixed; left:12px; right:12px; top:64px; width:auto; max-height:calc(100dvh - 90px)} }
 
 /* フッター・規約モーダル */
-.sitefoot{max-width:var(--w); margin:0 auto; padding:28px 20px 44px; border-top:1px solid var(--line); line-height:1.8}
-.sitefoot p{margin:4px 0}
-.flinks{display:flex; justify-content:center; flex-wrap:wrap; gap:4px 10px; margin-bottom:6px}
-.flinks .lnk{font-size:12.5px; color:var(--text)}
+.sitefoot{max-width:var(--w); margin:0 auto; padding:10px 20px 14px; border-top:1px solid var(--line); line-height:1.5; font-size:11px; text-align:center; color:var(--muted)}
+.sitefoot p{margin:2px 0}
+.flinks{display:flex; justify-content:center; flex-wrap:wrap; gap:2px 8px; margin-bottom:2px}
+.flinks .lnk{font-size:11.5px; color:var(--text)}
 .sitefoot a{color:inherit; text-decoration:underline; text-underline-offset:2px}
 .sitefoot a:hover{color:var(--text)}
-.fcoc{font-size:11px}
+.fcoc{font-size:10.5px}
 .pagehint{max-width:var(--w); margin:0 auto; padding:4px 20px 18px; box-sizing:border-box; text-align:center; font-size:11.5px; color:var(--muted)}
 body[data-page="board"] .pagehint, body[data-page="reports"] .pagehint{display:none}
-.fenv{font-size:11px; margin-bottom:10px !important}
-.fcopy{margin-top:10px !important}
+.fcopy{margin-top:2px !important}
 .infomodal{width:min(680px,100%)}
 .infomodal .mscroll{font-size:14px; line-height:1.8}
 .infomodal h3{font-size:15px; margin:20px 0 6px; padding-left:8px; border-left:3px solid var(--accent)}
@@ -748,3 +765,37 @@ td.hoc{line-height:1.3; text-align:center; padding-left:8px; padding-right:4px; 
 .rdg{display:inline-flex; align-items:center; gap:2px}
 .rd-b{padding-left:10px; padding-right:10px; font-size:12px}
 .rd-l{font-weight:700; font-size:13px; color:var(--muted); padding:0 4px}
+
+/* ===== データ一覧: ページ自体はスクロールさせず、表の枠を「画面 − 上のメニュー − 下のフッター」の高さにする =====
+   上のメニューはほかのページとまったく同じ(位置も大きさも変えない)。上下のスクロールは表の中だけ */
+body[data-page="skills"]{height:100vh; height:100dvh; overflow:hidden; display:flex; flex-direction:column}
+body[data-page="skills"] > header.top, body[data-page="skills"] > nav.tabs, body[data-page="skills"] > .controls, body[data-page="skills"] > .sitefoot{flex:none; width:100%}   /* 縦並びにしても、横幅・配置はほかのページと同じに */
+body[data-page="skills"] #main{flex:1; min-height:0; width:100%; box-sizing:border-box; display:flex; flex-direction:column; padding-bottom:10px}
+body[data-page="skills"] #main > *{flex:none}
+body[data-page="skills"] #main > .tablewrap{flex:1 1 auto; min-height:120px; max-height:none}
+body[data-page="skills"] .pagehint{display:none}
+body[data-page="skills"] .sitefoot{width:100%; box-sizing:border-box; padding-bottom:10px}
+@media (max-width:700px){
+  /* スマホでは表の上のボタン類を折り返さず1行にして、横にスワイプで見る */
+  body[data-page="skills"] .coltools{flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; padding-bottom:2px; margin-bottom:6px}
+  body[data-page="skills"] .coltools::-webkit-scrollbar{display:none}
+  body[data-page="skills"] .coltools > *{flex:none}
+}
+
+/* ===== スマホ: 上のメニューを全ページ共通で小さくまとめる(ページを切り替えても位置・高さが変わらない) ===== */
+@media (max-width:700px){
+  header.top{padding:10px 12px 4px; flex-wrap:nowrap; align-items:center; gap:8px}
+  header.top h1{font-size:19px; white-space:nowrap}
+  .ttl .yomi, .ttl .sub, header.top .count{display:none}
+  .hright{flex-direction:row; align-items:center}
+  .hbtns{flex-wrap:nowrap}
+  .sitefoot{padding:8px 12px 10px; font-size:10px}
+  .flinks .lnk{font-size:11px}
+  .fcoc{font-size:9.5px}
+  /* データ一覧: 検索・絞り込み・リセットを1行に */
+  body[data-page="skills"] .controls .inner{flex-wrap:nowrap; padding:8px 12px}
+  body[data-page="skills"] .controls .search{flex:1 1 0; min-width:0}
+  body[data-page="skills"] .controls .inner > :not(.search){flex:none}
+  body[data-page="skills"] #main{padding:8px 12px 6px}
+}
+

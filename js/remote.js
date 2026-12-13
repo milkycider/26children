@@ -15,9 +15,12 @@ const RC_ROWS = [
   { k:"mp",    label:"MP",   steps:30,  neg:true, max:L => L.mpMax, get:L => L.mp, showMax:true },
   { k:"armor", label:"装甲", steps:30,            max:() => 99,     get:armorNum, put:n => n > 0 ? String(n) : "",
     na:L => `「${L.armor}」は文字を含むので、データ一覧の「R」から変更してください` },
+  { k:"maru",  label:"〇",   steps:10,  max:() => 99, get:L => L.maru ?? 0 },
+  { k:"stk",   label:"残り", steps:30,  max:() => 99, get:L => L.stk ?? 0, only:ho => !!CNT_DEFS[ho], name:ho => CNT_DEFS[ho].k + "(" + CNT_DEFS[ho].n + ")" },
 ];
+const rowsFor = ho => RC_ROWS.filter(r => !r.only || r.only(ho));   // HOによって出す行(残り回数はHO2・HO15だけ)
 const rowOf = k => RC_ROWS.find(r => r.k === k);
-const zeroPend = () => ({ san:0, hp:0, mp:0, armor:0 });
+const zeroPend = () => ({ san:0, hp:0, mp:0, armor:0, maru:0, stk:0 });
 const rc = { open:false, ho:null, pend:zeroPend(), mi:zeroPend(), pl:zeroPend(), neg:{}, ins:{}, fxp:{}, msg:"", warn:"" };   // ins = 発狂の変更 { on, r } / fxp = 付与の変更 { F:true/false }   // mi = −側で選んだ量 / pl = ＋側で選んだ量 / pend = pl − mi
 try { const v = JSON.parse(localStorage.getItem(RC_KEY) || "{}"); if(v.ho >= 1 && v.ho <= 26) rc.ho = v.ho; } catch(e){}
 const rcSave = () => { try { localStorage.setItem(RC_KEY, JSON.stringify({ ho:rc.ho })); } catch(e){} };
@@ -27,7 +30,7 @@ const insNext = L => ({ on:"on" in rc.ins ? rc.ins.on : !!L.insane, r:"r" in rc.
 const fxNext = L => FX_DEFS.map(f => f.k).filter(k => k in rc.fxp ? rc.fxp[k] : (L.fx || []).includes(k));
 const insChanged = L => { const n = insNext(L); return n.on !== !!L.insane || (n.on && n.r !== (L.insR ?? null)); };
 const fxChanged = L => fxNext(L).join() !== cleanFx(L.fx).join();
-const rcAny = L => RC_ROWS.some(r => rc.pend[r.k]) || insChanged(L) || fxChanged(L);
+const rcAny = L => rowsFor(rc.ho).some(r => rc.pend[r.k]) || insChanged(L) || fxChanged(L);
 
 /* 変更後の値。上は最大値で止める(選んだ時点で切り詰め済み)。下は「0で止める」か「マイナスまで」 */
 function rcCalc(L, row){
@@ -135,8 +138,8 @@ function rcHtml(){
   const sel = `<select id="rc-ho" aria-label="HOを選ぶ"><option value="">HOを選ぶ</option>${D.map(x => `<option value="${x.ho}"${x.ho === ho ? " selected" : ""}>HO${x.ho} ${esc(x.pc)}</option>`).join("")}</select>`;
   if(!d) return `<div class="rc-head"><b>リモコン</b>${sel}<button class="btn rc-x" id="rc-close" aria-label="閉じる">✕</button></div><p class="rc-empty">操作するHOを選んでください。選んだHOは次から最初に出ます。</p>`;
   const L = liveOf(ho), any = rcAny(L);
-  const rows = RC_ROWS.map(r => {
-    const c = rcCalc(L, r);
+  const rows = rowsFor(ho).map(r0 => {
+    const r = r0.name ? { ...r0, label:r0.name(ho) } : r0, c = rcCalc(L, r);
     if(c.cur === null) return `<div class="rc-row off"><span class="rc-l">${r.label}</span><span class="rc-na">${esc(r.na ? r.na(L) : "未入力(データ一覧の編集モードで入力)")}</span></div>`;
     const ch = c.d !== 0 || rc.pend[r.k] !== 0;
     const negSw = c.below && r.neg && c.cur >= 0
@@ -157,7 +160,7 @@ function rcDraw(){
   let fab = document.getElementById("rc-fab"), pn = document.getElementById("rc-panel");
   if(!fab){
     fab = document.createElement("button"); fab.id = "rc-fab"; fab.className = "rc-fab"; fab.type = "button";
-    fab.title = "SAN・HP・MP・装甲の増減、発狂、付与をまとめて変えるリモコン"; fab.textContent = "リモコン";
+    fab.title = "SAN・HP・MP・装甲・〇・残り回数の増減、発狂、付与をまとめて変えるリモコン"; fab.textContent = "リモコン";
     document.body.appendChild(fab);
     pn = document.createElement("div"); pn.id = "rc-panel"; pn.className = "rc-panel"; pn.setAttribute("role", "dialog"); pn.setAttribute("aria-label", "リモコン");
     document.body.appendChild(pn);
@@ -177,7 +180,7 @@ function rcDraw(){
 let rcUndo = null, rcTimer = null;
 function rcApply(){
   const ho = rc.ho, L = liveOf(ho), patch = {}, before = {}, parts = [];
-  RC_ROWS.forEach(r => { const c = rcCalc(L, r); if(c.cur !== null && c.d !== 0){ patch[r.k] = r.put ? r.put(c.next) : c.next; before[r.k] = L[r.k]; parts.push(`${r.label} ${c.cur}→${c.next}`); } });
+  rowsFor(ho).forEach(r => { const c = rcCalc(L, r); if(c.cur !== null && c.d !== 0){ patch[r.k] = r.put ? r.put(c.next) : c.next; before[r.k] = L[r.k]; parts.push(`${r.name ? CNT_DEFS[ho].n : r.label} ${c.cur}→${c.next}`); } });
   if(insChanged(L)){ const n = insNext(L); patch.insane = n.on; patch.insR = n.on ? n.r : null; before.insane = !!L.insane; before.insR = L.insR ?? null; parts.push(n.on ? `発狂${n.r === null ? "" : n.r + "R"}` : "発狂を解除"); }
   if(fxChanged(L)){ const nx = fxNext(L); patch.fx = nx; before.fx = cleanFx(L.fx); parts.push(`付与 ${nx.join("") || "なし"}`); }
   if(!parts.length){ rcClear(); rcDraw(); return; }
@@ -222,7 +225,7 @@ render = function(...a){ const r = _render.apply(this, a); rcDraw(); return r; }
 
 /* ほかの人の変更が届いたら、開いているリモコンの数字も更新する */
 const _setLive = setLive;
-setLive = function(ho, patch, remote){ _setLive(ho, patch, remote); if(rc.open && ho === rc.ho && ("san" in patch || "hp" in patch || "mp" in patch || "hpMax" in patch || "mpMax" in patch || "base" in patch || "armor" in patch || "insane" in patch || "insR" in patch || "fx" in patch)) rcDraw(); };
+setLive = function(ho, patch, remote){ _setLive(ho, patch, remote); if(rc.open && ho === rc.ho && ("san" in patch || "hp" in patch || "mp" in patch || "hpMax" in patch || "mpMax" in patch || "base" in patch || "armor" in patch || "insane" in patch || "insR" in patch || "fx" in patch || "maru" in patch || "stk" in patch)) rcDraw(); };
 
 /* ===== 不定を一括更新: 全員の「不定の計算のもと(開始時SAN)」を、いまの現在SANにする ===== */
 let futeiUndo = null, futeiTimer = null;
