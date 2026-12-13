@@ -31,15 +31,19 @@ function hmLevel(d, kind){
   return r <= 0.25 ? "c" : r <= 0.5 ? "w" : "";
 }
 const hmDec = (d, kind) => { const { cur, max } = hmInfo(d, kind); return cur !== null && max > 0 && cur < max; };
-const anyHurt = () => state.hurtHp || state.hurtMp;
 const isHurt = d => (state.hurtHp && hmDec(d, "hp")) || (state.hurtMp && hmDec(d, "mp"));   // 両方ONなら「どちらかが減っている」
+/* 付与・装甲・補正での絞り込み(選んだもののどれかが付いているHO)。HP/MP減少と両方使うときは、両方に当てはまるHO */
+const FXF_KEYS = () => [...FX_DEFS.map(f => f.k), "R"].sort().concat("補");
+const hasMark = (d, k) => { const L = liveOf(d.ho); return k === "R" ? !!L.armor : k === "補" ? !!L.note : (L.fx || []).includes(k); };
+const anyHurt = () => state.hurtHp || state.hurtMp || state.fxF.length > 0;   // 行を絞り込んでいるか
+const rowShown = d => (!(state.hurtHp || state.hurtMp) || isHurt(d)) && (!state.fxF.length || state.fxF.some(k => hasMark(d, k)));
 const pairCls = (d, kind) => "pair" + (hmLevel(d, kind) ? " lvl-" + hmLevel(d, kind) : "") + (hmDec(d, kind) ? " dec" : "");
 /* 「減っている人のみ」: 行は全員ぶん描画しておき、減っていない行だけ隠す(編集モード中は行が消えないよう更新しない) */
 function syncHurt(force){
   if(!anyHurt() || state.page !== "skills" || (state.edit && !force)) return;
   let n = 0;
   document.querySelectorAll("tbody tr[data-ho]").forEach(tr => {
-    const d = D.find(x => x.ho === +tr.dataset.ho), h = !!d && isHurt(d);
+    const d = D.find(x => x.ho === +tr.dataset.ho), h = !!d && rowShown(d);
     tr.hidden = !h; if(h) n++;
   });
   const c = document.getElementById("count"); if(c) c.textContent = n;
@@ -1315,7 +1319,7 @@ const accent = d => !d.hex ? "#9db6c2" : (lum(d.hex) > 0.6 ? darken(d.hex, 0.78)
 
 /* ===== 状態 ===== */
 const PAGE_HASH = { chars:"", skills:"#data", height:"#height", board:"#board", reports:"#reports" };
-const state = { page:"chars", view:"card", q:"", sex:"all", range:"all", cat:"all", trait:"all", sort:"ho", cols:"auto", skSort:{key:"ho", dir:1}, hSort:"ho", hAge:true, hSel:null, showSt:true, showSk:true, showIni:true, showCat:true, showSan:true, showHm:true, showFx:true, edit:false, hurtHp:false, hurtMp:false, bdCat:"all", replyTo:null, rpCat:"ステータス", bdHos:[], bdHo:"all", editId:null, bdQ:"", bdQRaw:"", bdForm:false };
+const state = { page:"chars", view:"card", q:"", sex:"all", range:"all", cat:"all", trait:"all", sort:"ho", cols:"auto", skSort:{key:"ho", dir:1}, hSort:"ho", hAge:true, hSel:null, showSt:true, showSk:true, showIni:true, showCat:true, showSan:true, showHm:true, showFx:true, edit:false, hurtHp:false, hurtMp:false, fxF:[], bdCat:"all", replyTo:null, rpCat:"ステータス", bdHos:[], bdHo:"all", editId:null, bdQ:"", bdQRaw:"", bdForm:false };
 let current = []; // 現在表示中の配列
 let openHo = null;
 
@@ -1360,7 +1364,7 @@ $("#ftoggle").addEventListener("click", () => {
   $("#ftoggle").setAttribute("aria-expanded", String(!p.hidden));
 });
 $("#reset").addEventListener("click", () => {
-  Object.assign(state, { q:"", sex:"all", range:"all", cat:"all", trait:"all", sort:"ho", skSort:{key:"ho", dir:1}, hurtHp:false, hurtMp:false });
+  Object.assign(state, { q:"", sex:"all", range:"all", cat:"all", trait:"all", sort:"ho", skSort:{key:"ho", dir:1}, hurtHp:false, hurtMp:false, fxF:[] });
   $("#q").value = ""; $("#trait").value = "all"; $("#sort").value = "ho";
   syncChips($("#g-sex"), "sex"); syncChips($("#g-range"), "range"); syncChips($("#g-cat"), "cat");
   render();
@@ -1589,7 +1593,7 @@ function tableHtml(list){
     + grp("san","SAN",sanOn,3) + grp("hm","HP・MP",hmOn,2) + grp("fxg","付与・補正",fxOn,1) + grp("st","ステータス",stOn,STX.length) + grp("sk","技能",skOn,skN) + `</tr>`;
   const head2 = `<tr>${sanOn ? th("SAN","SAN"," num gb") + th("IND","不定"," num") + th("INS","発狂"," num") : ""}${hmOn ? hmTh("HP","HP",true) + hmTh("MP","MP",false) : ""}${fxOn ? `<th class="gb fxh">付与 <button class="lq fx-help" data-info="fx" aria-label="付与の説明" title="付与の説明">?</button></th>` : ""}${stOn ? STX.map((k,i) => th(k, k, " num" + (i === 0 ? " gb" : ""))).join("") : ""}`
     + (skOn ? SKL.map((l,i) => th(l, l, " num" + (i === 0 ? " gb" : ""))).join("") + th("nego","交渉技能") + th("hv","HO推奨技能") : "") + `</tr>`;
-  const rows = list.map(d => `<tr data-ho="${d.ho}"${liveOf(d.ho).insane ? ' class="insane"' : ""}${anyHurt() && !isHurt(d) ? " hidden" : ""}>
+  const rows = list.map(d => `<tr data-ho="${d.ho}"${liveOf(d.ho).insane ? ' class="insane"' : ""}${anyHurt() && !rowShown(d) ? " hidden" : ""}>
     <td class="nw${cl("ho")}">HO${d.ho}</td>
     ${iniOn ? `<td class="num${cl("INI")}">${d.st.INI === null ? "" : d.st.INI}</td>` : ""}
     <td>${hoName(d)}<div class="sm">${esc(d.mean)}</div></td>
@@ -1616,6 +1620,11 @@ function tableHtml(list){
     <span class="vsep"></span>
     <button class="chip" data-grpt="hurtHp" aria-pressed="${state.hurtHp}" title="HPが最大値より減っているHOだけ表示(MP減少と両方ONなら、どちらかが減っているHO)">HP減少</button>
     <button class="chip" data-grpt="hurtMp" aria-pressed="${state.hurtMp}" title="MPが最大値より減っているHOだけ表示(HP減少と両方ONなら、どちらかが減っているHO)">MP減少</button>
+    <span class="fxf" title="付与・装甲・HO補正で絞り込み(選んだもののどれかが付いているHO)"><span class="fxf-l">付与</span>${FXF_KEYS().map(k => {
+      const on = state.fxF.includes(k), cls = k === "補" ? "fx-note" : k === "R" ? "fx-armor" : "fx-" + k, st = k === "補" ? "" : ` style="${fxStyle(k)}"`;
+      const nm = k === "R" ? "装甲" : k === "補" ? "HO補正" : fxDef(k).n;
+      return `<button type="button" class="fx ${cls}${on ? " on" : ""}"${st} data-fxf="${k}" aria-pressed="${on}" title="${esc(nm)}が付いているHOだけ表示">${k}</button>`;
+    }).join("")}</span>
     ${liveStatusHtml()}</div>`;
   return `${tools}<div class="tablewrap dragscroll"><table><thead>${head1}${head2}</thead><tbody>${rows}</tbody></table></div>`;
 }
@@ -1783,6 +1792,8 @@ if(document.fonts && document.fonts.ready) document.fonts.ready.then(freezeTable
 let downInField = false;
 document.addEventListener("pointerdown", e => { downInField = !!(e.target.closest && e.target.closest("input, textarea, select, .lvc")); }, true);
 $("#main").addEventListener("click", e => {
+  const ff = e.target.closest("[data-fxf]");
+  if(ff){ const k = ff.dataset.fxf; state.fxF = state.fxF.includes(k) ? state.fxF.filter(x => x !== k) : [...state.fxF, k]; render(); return; }
   if(e.target.closest(".lvc, button.fx") || downInField) return;   // 入力欄や付与・補の操作ではキャラのモーダルを開かない
   const hs = e.target.closest("[data-hsort]");
   if(hs){ state.hSort = hs.dataset.hsort; render(); return; }
@@ -1969,7 +1980,7 @@ window.addEventListener("hashchange", () => {
 /* ===== 表示状態の保存(並び替え・表示/非表示・絞り込みなど。リロードしても前回のまま) =====
    検索の文字・編集モード・開いているモーダルなどは保存しない */
 const UI_KEY = "roado-ui-v1";
-const UI_KEYS = ["view", "sex", "range", "cat", "trait", "sort", "cols", "skSort", "hSort", "hAge", "showSt", "showSk", "showIni", "showCat", "showSan", "showHm", "showFx", "hurtHp", "hurtMp", "bdCat", "bdHo"];
+const UI_KEYS = ["view", "sex", "range", "cat", "trait", "sort", "cols", "skSort", "hSort", "hAge", "showSt", "showSk", "showIni", "showCat", "showSan", "showHm", "showFx", "hurtHp", "hurtMp", "fxF", "bdCat", "bdHo"];
 function saveUi(){
   const o = {}; UI_KEYS.forEach(k => { o[k] = state[k]; });
   try { localStorage.setItem(UI_KEY, JSON.stringify(o)); } catch(e){}
@@ -1986,6 +1997,7 @@ function loadUi(){
     if(k === "trait" && !optOk("#trait", v)) return;
     if(k === "cat" && v !== "all" && !CATS.some(c => c.k === v)) return;
     if(k === "bdCat" && v !== "all" && !BD_CATS.includes(v)) return;
+    if(k === "fxF"){ if(Array.isArray(v)) state.fxF = v.filter(x => FXF_KEYS().includes(x)); return; }
     state[k] = v;
   });
   // 画面上のボタン・選択欄を、読み込んだ状態に合わせる
