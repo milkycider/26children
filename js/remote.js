@@ -129,8 +129,10 @@ function rcDraw(){
     pn = document.createElement("div"); pn.id = "rc-panel"; pn.className = "rc-panel"; pn.setAttribute("role", "dialog"); pn.setAttribute("aria-label", "リモコン");
     document.body.appendChild(pn);
   }
-  fab.hidden = rc.open;
-  pn.hidden = !rc.open;
+  const here = state.page === "skills";                        // リモコンはデータ一覧のときだけ出す
+  if(!here && rc.open) rc.open = false;                         // ほかのタブに移ったら閉じる(変更中の値は残る)
+  fab.hidden = !here || rc.open;
+  pn.hidden = !here || !rc.open;
   if(!rc.open) ddClose();
   if(rc.open){
     const a = document.activeElement, keep = a && pn.contains(a) ? (a.id ? "#" + CSS.escape(a.id) : a.dataset.rcdd ? `[data-rcdd="${a.dataset.rcdd}"][data-sign="${a.dataset.sign}"]` : a.dataset.rcneg ? `[data-rcneg="${a.dataset.rcneg}"][data-v="${a.dataset.v}"]` : null) : null;
@@ -176,6 +178,10 @@ document.addEventListener("change", e => {
   if(t.id === "rc-ho"){ rc.ho = +t.value || null; rcClear(); rc.msg = ""; rcUndo = null; clearTimeout(rcTimer); rcSave(); rcDraw(); }
 });
 document.addEventListener("keydown", e => { if(e.key === "Escape" && rc.open && !ddOpen && !document.querySelector(".overlay.open")){ rc.open = false; rcDraw(); } });
+
+/* タブを切り替えたら、出す・隠すを決め直す */
+const _render = render;
+render = function(...a){ const r = _render.apply(this, a); rcDraw(); return r; };
 
 /* ほかの人の変更が届いたら、開いているリモコンの数字も更新する */
 const _setLive = setLive;
