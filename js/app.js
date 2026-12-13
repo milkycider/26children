@@ -58,6 +58,7 @@ function applyLive(ho){
   if(d0) document.querySelectorAll(`.pair[data-ho="${ho}"]`).forEach(el => { el.className = pairCls(d0, el.dataset.kind); });
   const tr = document.querySelector(`tr[data-ho="${ho}"]`); if(tr) tr.classList.toggle("insane", !!L.insane);
   document.querySelectorAll(`td[data-fxc][data-ho="${ho}"]`).forEach(td => { td.innerHTML = fxTd(ho); });
+  document.querySelectorAll(`[data-armc="${ho}"]`).forEach(el => { el.innerHTML = armBadge(ho); });
   if(d0) document.querySelectorAll(`td[data-skc][data-ho="${ho}"]`).forEach(td => { if(!td.contains(document.activeElement)) td.innerHTML = skTd(d0, td.dataset.skc); });
 }
 function setLive(ho, patch, remote){
@@ -1452,10 +1453,16 @@ function liveCells(d, cl){
     + `<td class="num lvc${cl("INS")}"><input type="checkbox" class="lvchk" data-lv="insane" data-ho="${d.ho}"${L.insane ? " checked" : ""} aria-label="HO${d.ho} 発狂"${dis}></td>`;
 }
 const hpDef = d => Math.ceil(((d.st.CON ?? 0) + (d.st.SIZ ?? 0)) / 2), mpDef = d => d.st.POW ?? 0;   // 欄が空のとき薄く出す初期値(HP=(CON+SIZ)/2切り上げ, MP=POW)
+/* HP欄の右上に小さく装甲を出す(+3 など)。条件付きの装甲は先頭の数字に * を付ける。押すと装甲のモーダル */
+function armBadge(ho){
+  const a = liveOf(ho).armor || ""; if(!a) return "";
+  const m = /^\s*(\d+)/.exec(a), t = m ? "+" + m[1] + (a.trim() === m[1] ? "" : "*") : "+*";
+  return `<button type="button" class="arm" data-memo="armor" data-mho="${ho}" title="${esc("装甲: " + a)}" aria-label="${esc("装甲 " + a)}">${t}</button>`;
+}
 function hmCells(d, key){
   const L = liveOf(d.ho), dis = state.edit ? "" : " disabled", v = x => x === null ? "" : x;
   const one = (k, def, lab) => `<input type="text" class="lv sm" data-lv="${k}" data-ho="${d.ho}" maxlength="3" autocomplete="off" inputmode="numeric" placeholder="${def}" value="${v(L[k])}" aria-label="HO${d.ho} ${lab}"${dis}>`;
-  const cell = (id, cur, max, def, nm, first) => `<td class="num wide lvc${first ? " gb" : ""}${key === id || key === id + "M" ? " sorted" : ""}"><span class="${pairCls(d, cur)}" data-ho="${d.ho}" data-kind="${cur}">${one(cur, def, "現在" + nm)}<i>/</i>${one(max, def, "最大" + nm)}</span></td>`;
+  const cell = (id, cur, max, def, nm, first) => `<td class="num wide lvc${first ? " gb hpc" : ""}${key === id || key === id + "M" ? " sorted" : ""}"><span class="${pairCls(d, cur)}" data-ho="${d.ho}" data-kind="${cur}">${one(cur, def, "現在" + nm)}<i>/</i>${one(max, def, "最大" + nm)}</span>${first ? `<span data-armc="${d.ho}">${armBadge(d.ho)}</span>` : ""}</td>`;
   return cell("HP", "hp", "hpMax", hpDef(d), "HP", true) + cell("MP", "mp", "mpMax", mpDef(d), "MP", false);
 }
 /* 付与(F/G/T/Z)と HO補正。表示中は付いているものだけ、編集モードでは全部出して押すと付け外し */
@@ -1478,14 +1485,21 @@ const MEMO_ORDER = ["note", "armor"];
 function memoChip(ho, kind, gap){
   const m = MEMO[kind], v = liveOf(ho)[kind] || "";
   if(!v && !state.edit) return gap.replace('fx-gap"', `fx-gap fx-${kind}"`);
-  return `<button type="button" class="fx fx-memo fx-${kind}${v ? " on" : ""}" data-memo="${kind}" data-mho="${ho}" title="${v ? esc(m.label + ": " + v) : m.label + "を書く"}" aria-label="${m.label}">${m.chip}</button>`;
+  const st = kind === "armor" ? ` style="${fxStyle(m.chip)}"` : "";   // R はほかの英字と同じく、頭文字のHOのキャラ色
+  return `<button type="button" class="fx fx-memo fx-${kind}${v ? " on" : ""}"${st} data-memo="${kind}" data-mho="${ho}" title="${v ? esc(m.label + ": " + v) : m.label + "を書く"}" aria-label="${m.label}">${m.chip}</button>`;
 }
+/* 並び: 英字はアルファベット順(付与 F/G/T/Z と装甲 R を混ぜて F G R T Z)、最後に「補」 */
 function fxTd(ho){
   const on = liveOf(ho).fx || [];
   const gap = '<span class="fx fx-gap" aria-hidden="true"></span>';   // 付いていない所は見えない枠で場所を取る(位置を固定するため)
-  const memos = MEMO_ORDER.map(k => memoChip(ho, k, gap)).join("");
-  if(!state.edit) return FX_DEFS.map(f => on.includes(f.k) ? `<span class="fx on fx-${f.k}" style="${fxStyle(f.k)}" title="${esc(fxTip(f))}">${f.k}</span>` : gap).join("") + memos;
-  return FX_DEFS.map(f => { const a = on.includes(f.k); return `<button type="button" class="fx fx-${f.k}${a ? " on" : ""}" style="${fxStyle(f.k)}" data-fx="${f.k}" data-ho="${ho}" aria-pressed="${a}" title="${esc(fxTip(f))}(押すと${a ? "外す" : "付ける"})">${f.k}</button>`; }).join("") + memos;
+  const slots = [...FX_DEFS.map(f => ({ k:f.k, f })), { k:MEMO.armor.chip, memo:"armor" }].sort((a, b) => a.k.localeCompare(b.k));
+  const cell = x => {
+    if(x.memo) return memoChip(ho, x.memo, gap);
+    const f = x.f, a = on.includes(f.k);
+    if(!state.edit) return a ? `<span class="fx on fx-${f.k}" style="${fxStyle(f.k)}" title="${esc(fxTip(f))}">${f.k}</span>` : gap;
+    return `<button type="button" class="fx fx-${f.k}${a ? " on" : ""}" style="${fxStyle(f.k)}" data-fx="${f.k}" data-ho="${ho}" aria-pressed="${a}" title="${esc(fxTip(f))}(押すと${a ? "外す" : "付ける"})">${f.k}</button>`;
+  };
+  return slots.map(cell).join("") + memoChip(ho, "note", gap);
 }
 let memoAt = null;                                            // 開いているモーダル { ho, kind }
 function openMemo(ho, kind){
@@ -1557,6 +1571,7 @@ function tableHtml(list){
       + `<td class="nw2 ${cl("hv").trim()}">${esc(d.hn)}${d.hv !== null ? " <b>" + d.hv + "</b>" : ""}</td>` : ''}
     </tr>`).join("");
   const tools = `<div class="coltools"><button class="chip edit" data-grpt="edit" aria-pressed="${state.edit}">${state.edit ? "✎ 編集モード ON" : "✎ 編集モード OFF"}</button>
+    <button class="chip" id="ft-open" title="全員のいまのSANを、不定の計算のもと(その日の開始時SAN)にする">不定を一括更新</button>
     <span class="vsep"></span>
     <button class="chip" data-grpt="ini" aria-pressed="${iniOn}">INI</button>
     <button class="chip" data-grpt="cat" aria-pressed="${state.showCat}">能力</button>
