@@ -1265,6 +1265,8 @@ function fitPortrait(img){
 const $ = (s, r=document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const hoName = d => `<ruby class="hn">${esc(d.en)}<rt data-rt="${esc(d.kana)}"></rt></ruby>`;
+/* 表の左端: 「HO1」の下に頭文字(A〜Z)。キャラ色はセルの左の線で出す(カードと同じ)。幅は「HO26」の分のまま */
+const hoCell = d => { const k = (d.en || "")[0] || ""; return `<span class="hon">HO${d.ho}</span>${k ? `<span class="hok">${k}</span>` : ""}`; };
 const hoLine = (d, lg) => `<div class="holine${lg?" lg":""}"><span>HO${d.ho}</span>${hoName(d)}<span class="mean">${esc(d.mean)}</span></div>`;
 const skNum = v => /^\d+$/.test(v) ? parseInt(v,10) : null;
 /* 技能の初期値(未入力・「-」のときに薄いグレーで表示)
@@ -1470,7 +1472,7 @@ function charTableHtml(list){
     return `<th class="sortable${sc(col)}" data-cs="${col}" aria-sort="${f.on ? (f.dir > 0 ? "ascending" : "descending") : "none"}">${label}<span class="ind">${f.on ? (f.dir > 0 ? "▲" : "▼") : ""}</span></th>`;
   };
   const rows = list.map(d => `<tr data-ho="${d.ho}">
-    <td class="nw${sc("ho")}">HO${d.ho}</td>
+    <td class="nw hoc${sc("ho")}" style="--c:${esc(d.hex)}">${hoCell(d)}</td>
     <td>${hoName(d)}<div class="sm">${esc(d.mean)}</div></td>
     <td class="pcn">${esc(d.pc)}<div class="sm">${esc(d.pcKana)}</div></td>
     <td>${esc(d.pl)}</td>
@@ -1601,7 +1603,7 @@ function tableHtml(list){
   const head2 = `<tr>${sanOn ? th("SAN","SAN"," num gb") + th("IND","不定"," num") + th("INS","発狂"," num") : ""}${hmOn ? hmTh("HP","HP",true) + hmTh("MP","MP",false) : ""}${fxOn ? `<th class="gb fxh">付与 <button class="lq fx-help" data-info="fx" aria-label="付与の説明" title="付与の説明">?</button></th>` : ""}${stOn ? STX.map((k,i) => th(k, k, " num" + (i === 0 ? " gb" : ""))).join("") : ""}`
     + (skOn ? SKL.map((l,i) => th(l, l, " num" + (i === 0 ? " gb" : ""))).join("") + th("nego","交渉技能") + th("hv","HO推奨技能") : "") + `</tr>`;
   const rows = list.map(d => `<tr data-ho="${d.ho}"${liveOf(d.ho).insane ? ' class="insane"' : ""}${anyHurt() && !rowShown(d) ? " hidden" : ""}>
-    <td class="nw${cl("ho")}">HO${d.ho}</td>
+    <td class="nw hoc${cl("ho")}" style="--c:${esc(d.hex)}">${hoCell(d)}</td>
     ${iniOn ? `<td class="num${cl("INI")}">${d.st.INI === null ? "" : d.st.INI}</td>` : ""}
     <td>${hoName(d)}<div class="sm">${esc(d.mean)}</div></td>
     <td class="pcn${cl("pc")}">${esc(d.pc)}<div class="sm">${esc(d.pcKana)}</div></td>
