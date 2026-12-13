@@ -998,3 +998,6 @@ body[data-page="receipt"] #rcp{flex:1; min-height:0; display:flex; flex-directio
 #rcp-modals .rpl-ck{display:flex; flex-wrap:wrap; gap:4px 14px}
 #rcp-modals .rpl-n{font-size:13px; min-height:1.4em; margin:10px 0 0}
 #rcp-modals .rpl-n b{color:var(--accent)}
+
+#rcp .rx-beta{font-size:12.5px; background:#fff8e1; border:1px solid #f0d58a; border-radius:10px; padding:6px 12px; color:#5c4a12}
+@media (max-width:700px){ #rcp .rx-beta{font-size:11px; padding:4px 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis} }
