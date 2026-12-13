@@ -44,7 +44,12 @@ function rcHints(L){                                          // 反映前に気
 }
 
 /* 独自のプルダウン(開く向き・高さを決めるため)。ボタンを押すと、下に10件ぶんの一覧が出てスクロールできる */
-const ddBtn = (r, sign) => `<button type="button" class="rc-dd" data-rcdd="${r.k}" data-sign="${sign}" aria-haspopup="listbox" aria-label="${r.label}を${sign > 0 ? "増やす" : "減らす"}">${sign > 0 ? "＋" : "−"}<span class="rc-car" aria-hidden="true">▾</span></button>`;
+/* ボタンには今の増減量を出す(減らしているなら「−」側に −57、増やしているなら「＋」側に +5) */
+const ddBtn = (r, sign) => {
+  const p = rc.pend[r.k], on = sign < 0 ? p < 0 : p > 0;
+  const lab = on ? (sign < 0 ? "−" : "+") + Math.abs(p) : (sign > 0 ? "＋" : "−");
+  return `<button type="button" class="rc-dd${on ? " set" : ""}" data-rcdd="${r.k}" data-sign="${sign}" aria-haspopup="listbox" aria-label="${r.label}を${sign > 0 ? "増やす" : "減らす"}${on ? "(いま" + lab + ")" : ""}">${lab}<span class="rc-car" aria-hidden="true">▾</span></button>`;
+};
 let ddOpen = null;                                            // { k, sign, btn }
 function ddClose(){ const l = document.getElementById("rc-list"); if(l) l.hidden = true; if(ddOpen && ddOpen.btn) ddOpen.btn.classList.remove("on"); ddOpen = null; }
 function ddShow(btn){
