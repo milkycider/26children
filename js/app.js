@@ -12,7 +12,8 @@ const LIVE_KEY = "roado-live-v1";
 const liveOf = ho => live[ho] || (live[ho] = { san:null, base:null, insane:false, hp:null, hpMax:null, mp:null, mpMax:null, sk:{}, img:null, fx:[], note:"", armor:"" });   // fx = 付与されている効果の記号(FX_DEFS) / note = HO補正のメモ / sk = 書き換えた技能値 { 技能名: 値 } / img = 差し替えた立ち絵のURL
 const LIVE_MAX = { san:99, base:99, hp:999, hpMax:999, mp:999, mpMax:999 };   // 各項目の上限(0〜上限の整数)
 const indOf = base => (base === null || base === undefined) ? null : base - Math.ceil(base / 5);   // 不定ライン = 開始時SAN − その1/5(端数切り上げ)。SANがこの値以下になると不定
-const toVal = (v, max = 99) => { if(v === "" || v === null || v === undefined) return null; const n = Math.round(Number(v)); return isNaN(n) ? null : Math.max(0, Math.min(max, n)); };
+const toVal = (v, max = 99, min = 0) => { if(v === "" || v === null || v === undefined || v === "-") return null; const n = Math.round(Number(v)); return isNaN(n) ? null : Math.max(min, Math.min(max, n)); };
+const LIVE_MIN = { san:-99, hp:-99, mp:-99 };   // SAN・HP・MPの現在値はマイナスも入れられる(0を下回る減少・そこからの回復)
 try { const o = JSON.parse(localStorage.getItem(LIVE_KEY) || "{}"); Object.keys(o).forEach(k => Object.assign(liveOf(+k), o[k])); } catch(e){}
 function persistLocal(){ try { localStorage.setItem(LIVE_KEY, JSON.stringify(live)); } catch(e){} }
 /* HP・MPの現在値に応じた表示: 空欄=通常 / 最大より減っている=現在値が青字 / 最大の1/2以下=黄 / 1/4以下=赤 / 0=灰。最大が空欄のときは初期値(HP=(CON+SIZ)/2切り上げ, MP=POW)で判定 */
@@ -24,7 +25,8 @@ function hmInfo(d, kind){
 function hmLevel(d, kind){
   const { cur, max } = hmInfo(d, kind);
   if(cur === null || !(max > 0)) return "";
-  if(cur <= 0) return "z";
+  if(cur < 0) return "neg";
+  if(cur === 0) return "z";
   const r = cur / max;
   return r <= 0.25 ? "c" : r <= 0.5 ? "w" : "";
 }
@@ -116,7 +118,7 @@ async function initFirebase(){
       snap.docChanges().forEach(ch => {
         const ho = parseInt(ch.doc.id.replace("HO", ""), 10); if(!ho) return;
         const x = ch.doc.data();
-        setLive(ho, { san:toVal(x.san), base:toVal(x.base), insane:!!x.insane, hp:toVal(x.hp, 999), hpMax:toVal(x.hpMax, 999), mp:toVal(x.mp, 999), mpMax:toVal(x.mpMax, 999), sk:cleanSk(x.sk), img:isOurImg(x.img) ? x.img : null, fx:cleanFx(x.fx), note:cleanNote(x.note), armor:cleanArmor(x.armor) }, true);
+        setLive(ho, { san:toVal(x.san, 99, -99), base:toVal(x.base), insane:!!x.insane, hp:toVal(x.hp, 999, -99), hpMax:toVal(x.hpMax, 999), mp:toVal(x.mp, 999, -99), mpMax:toVal(x.mpMax, 999), sk:cleanSk(x.sk), img:isOurImg(x.img) ? x.img : null, fx:cleanFx(x.fx), note:cleanNote(x.note), armor:cleanArmor(x.armor) }, true);
       });
     }, () => setLiveMode("error"));
     fs.onSnapshot(fs.collection(db, "reports"), snap => {
@@ -146,7 +148,9 @@ async function initFirebase(){
 }
 document.addEventListener("input", e => {      // 数字以外は入れさせない(全角数字は半角に)
   const el = e.target; if(!el.dataset || !el.dataset.lv || el.type !== "text" || el.dataset.lv === "note") return;
-  const v = el.value.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\D/g, "");
+  let v = el.value.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  if(LIVE_MIN[el.dataset.lv] !== undefined) v = v.replace(/[−－ー‐]/g, "-").replace(/(?!^-)[^\d]/g, "");   // 現在値は先頭のマイナスだけ通す
+  else v = v.replace(/\D/g, "");
   if(v !== el.value) el.value = v;
 });
 /* 不定欄: 表示は閾値。クリックで「開始時SAN」に切り替わり、確定すると新しい閾値に戻る */
@@ -165,7 +169,7 @@ document.addEventListener("change", e => {
   else if(k === "note"){ const v = cleanNote(el.value); setLive(ho, { note:v }); el.value = v; }
   else if(k === "sk"){ const v = toVal(el.value, 999); setSkill(ho, el.dataset.sk, v); el.value = v === null ? "" : v; }
   else {
-    const v = toVal(el.value, LIVE_MAX[k]); setLive(ho, { [k]:v });
+    const v = toVal(el.value, LIVE_MAX[k], LIVE_MIN[k] ?? 0); setLive(ho, { [k]:v });
     if(k === "base"){ const t = indOf(v); el.value = t === null ? "" : t; } else el.value = v === null ? "" : v;
   }
 });
@@ -1448,7 +1452,7 @@ function charTableHtml(list){
 }
 function liveCells(d, cl){
   const L = liveOf(d.ho), ind = indOf(L.base), v = x => x === null ? "" : x, dis = state.edit ? "" : " disabled";
-  return `<td class="num lvc gb${cl("SAN")}"><input type="text" class="lv" data-lv="san" data-ho="${d.ho}" maxlength="2" autocomplete="off" inputmode="numeric" placeholder="${(d.st.POW ?? 0) * 5}" value="${v(L.san)}" aria-label="HO${d.ho} 現在SAN"${dis}></td>`
+  return `<td class="num lvc gb${cl("SAN")}"><input type="text" class="lv" data-lv="san" data-ho="${d.ho}" maxlength="3" autocomplete="off" inputmode="numeric" placeholder="${(d.st.POW ?? 0) * 5}" value="${v(L.san)}" aria-label="HO${d.ho} 現在SAN"${dis}></td>`
     + `<td class="num lvc${cl("IND")}"><input type="text" class="lv ind" data-lv="base" data-ho="${d.ho}" inputmode="numeric" autocomplete="off" value="${ind === null ? "" : ind}" title="不定ライン(SANがこの値以下で不定)。編集モードONでクリック → その日の開始時SANを入力" aria-label="HO${d.ho} 不定ライン(入力は開始時SAN)"${dis}></td>`
     + `<td class="num lvc${cl("INS")}"><input type="checkbox" class="lvchk" data-lv="insane" data-ho="${d.ho}"${L.insane ? " checked" : ""} aria-label="HO${d.ho} 発狂"${dis}></td>`;
 }

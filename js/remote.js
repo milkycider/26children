@@ -6,45 +6,91 @@
    あわせて、データ一覧の「不定を一括更新」(全員の現在SANを、不定の計算のもとにする)もここにある */
 
 const RC_KEY = "roado-remote-v1";
-const RC_STEPS = 30;                                          // プルダウンの数(1〜30)
-/* get = 今の値(数値。増減できないときは null) / put = 保存する形に戻す / showMax = 「/最大値」を出すか */
+const RC_MIN = -99;                                           // マイナスまで減らすときの下限
+/* get = 今の値(数値。増減できないときは null) / put = 保存する形に戻す / steps = プルダウンの数 / neg = 0を下回るか選べる / showMax = 「/最大値」を出すか */
 const armorNum = L => { const v = (L.armor || "").trim(); return v === "" ? 0 : /^\d{1,2}$/.test(v) ? +v : null; };   // 空なら0。数字だけのときだけ増減できる
 const RC_ROWS = [
-  { k:"san",   label:"SAN",  max:() => 99,     get:L => L.san },
-  { k:"hp",    label:"HP",   max:L => L.hpMax, get:L => L.hp, showMax:true },
-  { k:"mp",    label:"MP",   max:L => L.mpMax, get:L => L.mp, showMax:true },
-  { k:"armor", label:"装甲", max:() => 99,     get:armorNum, put:n => n > 0 ? String(n) : "",
+  { k:"san",   label:"SAN",  steps:100, neg:true, max:() => 99,     get:L => L.san },
+  { k:"hp",    label:"HP",   steps:30,  neg:true, max:L => L.hpMax, get:L => L.hp, showMax:true },
+  { k:"mp",    label:"MP",   steps:30,  neg:true, max:L => L.mpMax, get:L => L.mp, showMax:true },
+  { k:"armor", label:"装甲", steps:30,            max:() => 99,     get:armorNum, put:n => n > 0 ? String(n) : "",
     na:L => `「${L.armor}」は文字を含むので、データ一覧の「R」から変更してください` },
 ];
-const rc = { open:false, ho:null, pend:{ san:0, hp:0, mp:0, armor:0 }, msg:"", warn:"" };
+const rowOf = k => RC_ROWS.find(r => r.k === k);
+const zeroPend = () => ({ san:0, hp:0, mp:0, armor:0 });
+const rc = { open:false, ho:null, pend:zeroPend(), neg:{}, msg:"", warn:"" };
 try { const v = JSON.parse(localStorage.getItem(RC_KEY) || "{}"); if(v.ho >= 1 && v.ho <= 26) rc.ho = v.ho; } catch(e){}
 const rcSave = () => { try { localStorage.setItem(RC_KEY, JSON.stringify({ ho:rc.ho })); } catch(e){} };
-const rcClear = () => { rc.pend = { san:0, hp:0, mp:0, armor:0 }; rc.warn = ""; };
+const rcClear = () => { rc.pend = zeroPend(); rc.neg = {}; rc.warn = ""; };
 
-/* 変更後の値(範囲からはみ出す分は止める) */
+/* 変更後の値。上は最大値で止める(選んだ時点で切り詰め済み)。下は「0で止める」か「マイナスまで」 */
 function rcCalc(L, row){
-  const cur = row.get(L), d = rc.pend[row.k];
-  if(cur === null || cur === undefined) return { cur:null, next:null, d:0, capped:false };
-  const max = row.max(L), hi = max === null || max === undefined ? 999 : max;
-  let next = cur + d, capped = false;
-  if(next < 0){ next = 0; capped = true; }
-  if(next > hi && d > 0){ next = Math.max(cur, hi); capped = true; }
-  return { cur, next, d:next - cur, capped, max };
+  const cur = row.get(L), want = rc.pend[row.k];
+  if(cur === null || cur === undefined) return { cur:null, next:null, d:0 };
+  const max = row.max(L);
+  const raw = cur + want, below = want < 0 && raw < 0;          // 今回の減少で0を下回る
+  const next = below ? (row.neg && rc.neg[row.k] ? Math.max(RC_MIN, raw) : Math.min(cur, 0) < 0 ? Math.max(RC_MIN, raw) : 0) : raw;
+  return { cur, next, d:next - cur, max, below, raw:Math.max(RC_MIN, raw) };
 }
 
 function rcHints(L){                                          // 反映前に気づいてほしいこと
   const out = [], s = rcCalc(L, RC_ROWS[0]), line = indOf(L.base);
   if(s.d <= -5) out.push(`SANが一度に${-s.d}減ります(一時的狂気の判定)`);
   if(s.d < 0 && line !== null && s.next <= line && s.cur > line) out.push(`SANが不定ライン(${line})以下になります`);
-  const h = rcCalc(L, RC_ROWS[1]); if(h.d < 0 && h.next === 0) out.push("HPが0になります");
+  if(s.d < 0 && s.next <= 0 && s.cur > 0) out.push(`SANが${s.next < 0 ? s.next + "(マイナス)" : "0"}になります`);
+  const h = rcCalc(L, RC_ROWS[1]); if(h.d < 0 && h.next <= 0 && h.cur > 0) out.push(`HPが${h.next < 0 ? h.next + "(マイナス)" : "0"}になります`);
+  const a = rcCalc(L, RC_ROWS[3]); if(a.below) out.push("装甲は0より下にはできません");
   return out;
 }
 
-function rcOpts(sign){
-  let h = `<option value="">${sign > 0 ? "＋" : "−"}</option>`;
-  for(let i = 1; i <= RC_STEPS; i++) h += `<option value="${sign * i}">${sign > 0 ? "+" : "−"}${i}</option>`;
-  return h;
+/* 独自のプルダウン(開く向き・高さを決めるため)。ボタンを押すと、下に10件ぶんの一覧が出てスクロールできる */
+const ddBtn = (r, sign) => `<button type="button" class="rc-dd" data-rcdd="${r.k}" data-sign="${sign}" aria-haspopup="listbox" aria-label="${r.label}を${sign > 0 ? "増やす" : "減らす"}">${sign > 0 ? "＋" : "−"}<span class="rc-car" aria-hidden="true">▾</span></button>`;
+let ddOpen = null;                                            // { k, sign, btn }
+function ddClose(){ const l = document.getElementById("rc-list"); if(l) l.hidden = true; if(ddOpen && ddOpen.btn) ddOpen.btn.classList.remove("on"); ddOpen = null; }
+function ddShow(btn){
+  const k = btn.dataset.rcdd, sign = +btn.dataset.sign, row = rowOf(k);
+  if(ddOpen && ddOpen.btn === btn){ ddClose(); return; }
+  ddClose();
+  let l = document.getElementById("rc-list");
+  if(!l){ l = document.createElement("div"); l.id = "rc-list"; l.className = "rc-list"; l.setAttribute("role", "listbox"); document.body.appendChild(l); }
+  let h = ""; for(let i = 1; i <= row.steps; i++) h += `<button type="button" role="option" data-ddv="${sign * i}">${sign > 0 ? "+" : "−"}${i}</button>`;
+  l.innerHTML = h; l.hidden = false; l.scrollTop = 0;
+  const b = btn.getBoundingClientRect(), itemH = l.firstElementChild.getBoundingClientRect().height || 32;
+  const want = Math.min(row.steps, 10) * itemH + 8, below = innerHeight - b.bottom - 8, above = b.top - 8;
+  const up = below < Math.min(want, 160) && above > below;     // 下に十分な空きがないときだけ上に開く
+  const hgt = Math.min(want, up ? above : below);
+  l.style.left = Math.min(b.left, innerWidth - l.offsetWidth - 6) + "px";
+  l.style.minWidth = b.width + "px";
+  l.style.maxHeight = hgt + "px";
+  l.style.top = (up ? b.top - hgt - 4 : b.bottom + 4) + "px";
+  btn.classList.add("on");
+  ddOpen = { k, sign, btn };
+  l.firstElementChild.focus({ preventScroll:true });
 }
+function rcAdd(k, v){                                         // プルダウンで選んだ値を足す
+  const L = liveOf(rc.ho), row = rowOf(k), cur = row.get(L); if(cur === null) return;
+  let want = rc.pend[k] + v; rc.warn = "";
+  const max = row.max(L), hi = max === null || max === undefined ? 999 : max;
+  if(cur + want > hi){ want = Math.max(0, hi - cur); rc.warn = `${row.label}は最大値(${hi})より上にはできません`; }   // 上は選んだ時点で止める
+  rc.pend[k] = want;
+  rcDraw();
+}
+document.addEventListener("click", e => {
+  const t = e.target; if(!t.closest) return;
+  const dd = t.closest("[data-rcdd]"); if(dd){ ddShow(dd); return; }
+  const op = t.closest("#rc-list [data-ddv]");
+  if(op && ddOpen){ const { k, sign } = ddOpen, v = +op.dataset.ddv; ddClose(); rcAdd(k, v); const b = document.querySelector(`[data-rcdd="${k}"][data-sign="${sign}"]`); if(b) b.focus(); return; }
+  if(ddOpen && !t.closest("#rc-list")) ddClose();
+}, true);
+document.addEventListener("keydown", e => {
+  if(!ddOpen) return;
+  const l = document.getElementById("rc-list"), items = [...l.querySelectorAll("[data-ddv]")], i = items.indexOf(document.activeElement);
+  if(e.key === "Escape"){ e.stopPropagation(); const b = ddOpen.btn; ddClose(); b.focus(); }
+  else if(e.key === "ArrowDown"){ e.preventDefault(); (items[i + 1] || items[i] || items[0]).focus(); }
+  else if(e.key === "ArrowUp"){ e.preventDefault(); (items[i - 1] || items[0]).focus(); }
+}, true);
+window.addEventListener("resize", ddClose);
+document.addEventListener("scroll", e => { if(ddOpen && !(e.target.closest && e.target.closest("#rc-list"))) ddClose(); }, true);
 
 function rcHtml(){
   const ho = rc.ho, d = D.find(x => x.ho === ho);
@@ -54,10 +100,12 @@ function rcHtml(){
   const rows = RC_ROWS.map(r => {
     const c = rcCalc(L, r);
     if(c.cur === null) return `<div class="rc-row off"><span class="rc-l">${r.label}</span><span class="rc-na">${esc(r.na ? r.na(L) : "未入力(データ一覧の編集モードで入力)")}</span></div>`;
-    const ch = c.d !== 0;
+    const ch = c.d !== 0 || rc.pend[r.k] !== 0;
+    const negSw = c.below && r.neg && c.cur >= 0
+      ? `<div class="rc-neg"><span>0を下回ります:</span><button type="button" class="${rc.neg[r.k] ? "" : "on"}" data-rcneg="${r.k}" data-v="0">0で止める</button><button type="button" class="${rc.neg[r.k] ? "on" : ""}" data-rcneg="${r.k}" data-v="1">マイナスまで(${c.raw})</button></div>` : "";
     return `<div class="rc-row${ch ? " ch" : ""}"><span class="rc-l">${r.label}</span>
-      <span class="rc-v"><b>${c.cur}</b>${ch ? `<span class="rc-ar">→</span><b class="rc-n ${c.d < 0 ? "dn" : "up"}">${c.next}</b><span class="rc-d">(${c.d > 0 ? "+" : "−"}${Math.abs(c.d)})</span>` : ""}${c.max !== null && c.max !== undefined && r.showMax ? `<span class="rc-m">/${c.max}</span>` : ""}</span>
-      <span class="rc-ctl"><select data-rcd="${r.k}" data-sign="-1" aria-label="${r.label}を減らす">${rcOpts(-1)}</select><select data-rcd="${r.k}" data-sign="1" aria-label="${r.label}を増やす">${rcOpts(1)}</select><button class="rc-rs" data-rcr="${r.k}" title="この行の変更をやめる" aria-label="${r.label}の変更をやめる"${ch ? "" : ' style="visibility:hidden" tabindex="-1"'}>×</button></span></div>`;
+      <span class="rc-v"><span class="rc-main"><b>${c.cur}</b>${ch ? `<span class="rc-ar">→</span><b class="rc-n ${c.d < 0 || c.next < 0 ? "dn" : "up"}">${c.next}</b>` : ""}${c.max !== null && c.max !== undefined && r.showMax ? `<span class="rc-m">/${c.max}</span>` : ""}</span>${ch && c.d !== 0 ? `<span class="rc-d">(${c.d > 0 ? "+" : "−"}${Math.abs(c.d)})</span>` : ""}</span>
+      <span class="rc-ctl">${ddBtn(r, -1)}${ddBtn(r, 1)}<button class="rc-rs" data-rcr="${r.k}" title="この行の変更をやめる" aria-label="${r.label}の変更をやめる"${ch ? "" : ' style="visibility:hidden" tabindex="-1"'}>×</button></span>${negSw}</div>`;
   }).join("");
   const hints = [...(rc.warn ? [rc.warn] : []), ...(any ? rcHints(L) : [])];
   return `<div class="rc-head"><b>リモコン</b>${sel}<button class="btn rc-x" id="rc-close" aria-label="閉じる">✕</button></div>
@@ -78,10 +126,11 @@ function rcDraw(){
   }
   fab.hidden = rc.open;
   pn.hidden = !rc.open;
+  if(!rc.open) ddClose();
   if(rc.open){
-    const a = document.activeElement, keep = a && pn.contains(a) ? (a.id || a.dataset.rcd + a.dataset.sign) : null;
+    const a = document.activeElement, keep = a && pn.contains(a) ? (a.id ? "#" + CSS.escape(a.id) : a.dataset.rcdd ? `[data-rcdd="${a.dataset.rcdd}"][data-sign="${a.dataset.sign}"]` : a.dataset.rcneg ? `[data-rcneg="${a.dataset.rcneg}"][data-v="${a.dataset.v}"]` : null) : null;
     pn.innerHTML = rcHtml();
-    if(keep){ const n = pn.querySelector("#" + CSS.escape(keep)) || [...pn.querySelectorAll("select[data-rcd]")].find(s => s.dataset.rcd + s.dataset.sign === keep); if(n) n.focus(); }
+    if(keep){ const n = pn.querySelector(keep); if(n) n.focus(); }
   }
 }
 
@@ -114,21 +163,14 @@ document.addEventListener("click", e => {
   if(t.closest("#rc-go")){ rcApply(); return; }
   if(t.closest("#rc-reset")){ rcClear(); rcDraw(); return; }
   if(t.closest("#rc-undo")){ rcDoUndo(); return; }
-  const rs = t.closest("[data-rcr]"); if(rs){ rc.pend[rs.dataset.rcr] = 0; rc.warn = ""; rcDraw(); }
+  const ng = t.closest("[data-rcneg]"); if(ng){ rc.neg[ng.dataset.rcneg] = ng.dataset.v === "1"; rcDraw(); return; }
+  const rs = t.closest("[data-rcr]"); if(rs){ rc.pend[rs.dataset.rcr] = 0; delete rc.neg[rs.dataset.rcr]; rc.warn = ""; rcDraw(); }
 });
 document.addEventListener("change", e => {
   const t = e.target; if(!t.closest || !t.closest("#rc-panel")) return;
-  if(t.id === "rc-ho"){ rc.ho = +t.value || null; rcClear(); rc.msg = ""; rcUndo = null; clearTimeout(rcTimer); rcSave(); rcDraw(); return; }
-  if(t.dataset.rcd && t.value){
-    const k = t.dataset.rcd, L = liveOf(rc.ho);
-    const row = RC_ROWS.find(r => r.k === k), want = rc.pend[k] + +t.value;
-    rc.pend[k] = want;
-    const c = rcCalc(L, row); rc.pend[k] = c.d;                 // はみ出した分は切り捨てて、表示と合わせる
-    rc.warn = c.d !== want ? (want > 0 ? `${row.label}は最大値(${c.max})より上にはできません` : `${row.label}は0より下にはできません`) : "";
-    rcDraw();
-  }
+  if(t.id === "rc-ho"){ rc.ho = +t.value || null; rcClear(); rc.msg = ""; rcUndo = null; clearTimeout(rcTimer); rcSave(); rcDraw(); }
 });
-document.addEventListener("keydown", e => { if(e.key === "Escape" && rc.open && !document.querySelector(".overlay.open")){ rc.open = false; rcDraw(); } });
+document.addEventListener("keydown", e => { if(e.key === "Escape" && rc.open && !ddOpen && !document.querySelector(".overlay.open")){ rc.open = false; rcDraw(); } });
 
 /* ほかの人の変更が届いたら、開いているリモコンの数字も更新する */
 const _setLive = setLive;
@@ -141,7 +183,7 @@ function openFutei(){
   const list = futeiTargets();
   const body = list.length
     ? `<p>全員の<b>いまのSAN</b>を、不定の計算のもと(その日の開始時SAN)にします。SANが入っている <b>${list.length}人</b> が対象です(未入力の人はそのまま)。</p>
-       <div class="ft-list">${list.map(({ d, L }) => { const o = indOf(L.base), n = indOf(L.san); return `<div class="ft-r${o === n ? " same" : ""}"><span>HO${d.ho} ${esc(d.pc)}</span><span>SAN ${L.san}</span><span>不定 ${o === null ? "—" : o} → <b>${n}</b></span></div>`; }).join("")}</div>
+       <div class="ft-list">${list.map(({ d, L }) => { const o = indOf(L.base), n = indOf(Math.max(0, L.san)); return `<div class="ft-r${o === n ? " same" : ""}"><span>HO${d.ho} ${esc(d.pc)}</span><span>SAN ${L.san}</span><span>不定 ${o === null ? "—" : o} → <b>${n}</b></span></div>`; }).join("")}</div>
        <div class="note-act"><button class="btn rp-send" id="ft-go">一括更新する</button><button class="btn" id="ft-cancel">やめる</button></div>`
     : `<p>SANが入っている人がいないので、更新できません。</p>`;
   document.getElementById("info-body").innerHTML = `<h2 id="info-title">不定を一括更新</h2>${body}<div style="height:12px"></div>`;
@@ -151,7 +193,7 @@ function openFutei(){
 }
 function futeiRun(){
   const before = [];
-  futeiTargets().forEach(({ d, L }) => { if(L.base !== L.san){ before.push([d.ho, L.base]); setLive(d.ho, { base:L.san }); } });
+  futeiTargets().forEach(({ d, L }) => { const nb = Math.max(0, L.san); if(L.base !== nb){ before.push([d.ho, L.base]); setLive(d.ho, { base:nb }); } });   // マイナスのSANは0として扱う
   closeInfo();
   futeiUndo = before;
   showFuteiMsg(before.length ? `${before.length}人の不定を更新しました <button class="lnk" id="ft-undo">取り消す</button>` : "変更はありませんでした(全員すでに更新済み)");
