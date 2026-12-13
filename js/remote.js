@@ -18,10 +18,10 @@ const RC_ROWS = [
 ];
 const rowOf = k => RC_ROWS.find(r => r.k === k);
 const zeroPend = () => ({ san:0, hp:0, mp:0, armor:0 });
-const rc = { open:false, ho:null, pend:zeroPend(), neg:{}, msg:"", warn:"" };
+const rc = { open:false, ho:null, pend:zeroPend(), mi:zeroPend(), pl:zeroPend(), neg:{}, msg:"", warn:"" };   // mi = −側で選んだ量 / pl = ＋側で選んだ量 / pend = pl − mi
 try { const v = JSON.parse(localStorage.getItem(RC_KEY) || "{}"); if(v.ho >= 1 && v.ho <= 26) rc.ho = v.ho; } catch(e){}
 const rcSave = () => { try { localStorage.setItem(RC_KEY, JSON.stringify({ ho:rc.ho })); } catch(e){} };
-const rcClear = () => { rc.pend = zeroPend(); rc.neg = {}; rc.warn = ""; };
+const rcClear = () => { rc.pend = zeroPend(); rc.mi = zeroPend(); rc.pl = zeroPend(); rc.neg = {}; rc.warn = ""; };
 
 /* 変更後の値。上は最大値で止める(選んだ時点で切り詰め済み)。下は「0で止める」か「マイナスまで」 */
 function rcCalc(L, row){
@@ -44,10 +44,10 @@ function rcHints(L){                                          // 反映前に気
 }
 
 /* 独自のプルダウン(開く向き・高さを決めるため)。ボタンを押すと、下に10件ぶんの一覧が出てスクロールできる */
-/* ボタンには今の増減量を出す(減らしているなら「−」側に −57、増やしているなら「＋」側に +5) */
+/* −と＋はそれぞれ「選んだ量」を持つ(選び直すと置き換わる。足し算にはならない)。ボタンにはその量を出す */
 const ddBtn = (r, sign) => {
-  const p = rc.pend[r.k], on = sign < 0 ? p < 0 : p > 0;
-  const lab = on ? (sign < 0 ? "−" : "+") + Math.abs(p) : (sign > 0 ? "＋" : "−");
+  const p = sign < 0 ? rc.mi[r.k] : rc.pl[r.k], on = p > 0;
+  const lab = on ? (sign < 0 ? "−" : "+") + p : (sign > 0 ? "＋" : "−");
   return `<button type="button" class="rc-dd${on ? " set" : ""}" data-rcdd="${r.k}" data-sign="${sign}" aria-haspopup="listbox" aria-label="${r.label}を${sign > 0 ? "増やす" : "減らす"}${on ? "(いま" + lab + ")" : ""}">${lab}<span class="rc-car" aria-hidden="true">▾</span></button>`;
 };
 let ddOpen = null;                                            // { k, sign, btn }
@@ -58,7 +58,9 @@ function ddShow(btn){
   ddClose();
   let l = document.getElementById("rc-list");
   if(!l){ l = document.createElement("div"); l.id = "rc-list"; l.className = "rc-list"; l.setAttribute("role", "listbox"); document.body.appendChild(l); }
-  let h = ""; for(let i = 1; i <= row.steps; i++) h += `<button type="button" role="option" data-ddv="${sign * i}">${sign > 0 ? "+" : "−"}${i}</button>`;
+  const now = sign < 0 ? rc.mi[k] : rc.pl[k];
+  let h = `<button type="button" role="option" data-ddv="0" class="none">なし</button>`;
+  for(let i = 1; i <= row.steps; i++) h += `<button type="button" role="option" data-ddv="${sign * i}"${i === now ? ' class="cur" aria-selected="true"' : ""}>${sign > 0 ? "+" : "−"}${i}</button>`;
   l.innerHTML = h; l.hidden = false; l.scrollTop = 0;
   const b = btn.getBoundingClientRect(), itemH = l.firstElementChild.getBoundingClientRect().height || 32;
   const want = Math.min(row.steps, 10) * itemH + 8, below = innerHeight - b.bottom - 8, above = b.top - 8;
@@ -70,21 +72,26 @@ function ddShow(btn){
   l.style.top = (up ? b.top - hgt - 4 : b.bottom + 4) + "px";
   btn.classList.add("on");
   ddOpen = { k, sign, btn };
-  l.firstElementChild.focus({ preventScroll:true });
+  const sel = l.querySelector(".cur");                          // 選んである量が見える位置までスクロール
+  if(sel){ l.scrollTop = Math.max(0, sel.offsetTop - itemH * 2); sel.focus({ preventScroll:true }); } else l.firstElementChild.focus({ preventScroll:true });
 }
-function rcAdd(k, v){                                         // プルダウンで選んだ値を足す
+function rcAdd(k, v, sign){                                   // プルダウンで選んだ量にする(v は符号付き。0 = なし)
   const L = liveOf(rc.ho), row = rowOf(k), cur = row.get(L); if(cur === null) return;
-  let want = rc.pend[k] + v; rc.warn = "";
+  sign = sign || Math.sign(v); rc.warn = "";
+  if(sign < 0) rc.mi[k] = Math.abs(v); else rc.pl[k] = Math.abs(v);
   const max = row.max(L), hi = max === null || max === undefined ? 999 : max;
-  if(cur + want > hi){ want = Math.max(0, hi - cur); rc.warn = `${row.label}は最大値(${hi})より上にはできません`; }   // 上は選んだ時点で止める
-  rc.pend[k] = want;
+  if(cur + rc.pl[k] - rc.mi[k] > hi){                          // 上は最大値で止める(＋側の量を減らす)
+    rc.pl[k] = Math.max(0, hi - cur + rc.mi[k]); rc.warn = `${row.label}は最大値(${hi})より上にはできません`;
+  }
+  rc.pend[k] = rc.pl[k] - rc.mi[k];
+  if(rc.pend[k] >= 0 || cur + rc.pend[k] >= 0) delete rc.neg[k];
   rcDraw();
 }
 document.addEventListener("click", e => {
   const t = e.target; if(!t.closest) return;
   const dd = t.closest("[data-rcdd]"); if(dd){ ddShow(dd); return; }
   const op = t.closest("#rc-list [data-ddv]");
-  if(op && ddOpen){ const { k, sign } = ddOpen, v = +op.dataset.ddv; ddClose(); rcAdd(k, v); const b = document.querySelector(`[data-rcdd="${k}"][data-sign="${sign}"]`); if(b) b.focus(); return; }
+  if(op && ddOpen){ const { k, sign } = ddOpen, v = +op.dataset.ddv; ddClose(); rcAdd(k, v, sign); const b = document.querySelector(`[data-rcdd="${k}"][data-sign="${sign}"]`); if(b) b.focus(); return; }
   if(ddOpen && !t.closest("#rc-list")) ddClose();
 }, true);
 document.addEventListener("keydown", e => {
@@ -171,7 +178,7 @@ document.addEventListener("click", e => {
   if(t.closest("#rc-reset")){ rcClear(); rcDraw(); return; }
   if(t.closest("#rc-undo")){ rcDoUndo(); return; }
   const ng = t.closest("[data-rcneg]"); if(ng){ rc.neg[ng.dataset.rcneg] = ng.dataset.v === "1"; rcDraw(); return; }
-  const rs = t.closest("[data-rcr]"); if(rs){ rc.pend[rs.dataset.rcr] = 0; delete rc.neg[rs.dataset.rcr]; rc.warn = ""; rcDraw(); }
+  const rs = t.closest("[data-rcr]"); if(rs){ const k = rs.dataset.rcr; rc.pend[k] = rc.mi[k] = rc.pl[k] = 0; delete rc.neg[rs.dataset.rcr]; rc.warn = ""; rcDraw(); }
 });
 document.addEventListener("change", e => {
   const t = e.target; if(!t.closest || !t.closest("#rc-panel")) return;
