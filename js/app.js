@@ -517,12 +517,29 @@ function imgAr(img){                                          // 縦長の画像
   img.classList.toggle("tall", r < 1);
   if(img.closest(".imgs.n1")) img.parentNode.style.setProperty("--ar", Math.max(0.75, Math.min(2, r)));
 }
-function openLightbox(u){
+/* 拡大表示。同じ投稿に画像が複数あるときは ‹ › ボタン・←→キー・左右スワイプで切り替えられる */
+let lbSet = { list:[], i:0 };
+function openLightbox(u, list){
   let lb = document.getElementById("lb");
   if(!lb){ lb = document.createElement("div"); lb.id = "lb"; lb.className = "lb"; lb.setAttribute("role", "dialog"); lb.setAttribute("aria-label", "画像の拡大表示"); document.body.appendChild(lb); }
-  lb.innerHTML = `<img src="${esc(u)}" alt="" title="クリックで拡大"><button class="btn close" id="lb-close" aria-label="閉じる">✕</button>`;
-  lb.classList.remove("zoom");
+  lbSet = { list:list && list.length ? list : [u], i:0 }; lbSet.i = Math.max(0, lbSet.list.indexOf(u));
+  const many = lbSet.list.length > 1;
+  lb.innerHTML = `<img src="${esc(u)}" alt="" title="クリックで拡大"><button class="btn close" id="lb-close" aria-label="閉じる">✕</button>`
+    + (many ? `<button class="lb-nav prev" data-lbnav="-1" aria-label="前の画像">‹</button><button class="lb-nav next" data-lbnav="1" aria-label="次の画像">›</button><div class="lb-count" aria-live="polite"></div>` : "");
   lb.hidden = false; document.documentElement.classList.add("modal-open");
+  lbShow();
+}
+function lbShow(){
+  const lb = document.getElementById("lb"), img = lb.querySelector("img"), { list, i } = lbSet;
+  lb.classList.remove("zoom"); img.style.width = ""; img.title = "クリックで拡大";
+  if(img.getAttribute("src") !== list[i]) img.src = list[i];
+  const c = lb.querySelector(".lb-count"); if(c) c.textContent = `${i + 1} / ${list.length}`;
+  [list[i - 1], list[i + 1]].forEach(u => { if(u){ const p = new Image(); p.src = u; } });   // 前後の画像を先に読んでおく
+}
+function lbGo(step){
+  const n = lbSet.list.length; if(n < 2) return;
+  lbSet.i = (lbSet.i + step + n) % n;                         // 端まで行ったら反対側に回る
+  lbShow();
 }
 function closeLightbox(){
   const lb = document.getElementById("lb"); if(!lb || lb.hidden) return;
@@ -551,17 +568,29 @@ document.addEventListener("pointermove", e => {
   if(Math.abs(dx) + Math.abs(dy) > 6) lbDrag.moved = true;
   if(lbDrag.mouse){ const lb = document.getElementById("lb"); lb.scrollLeft = lbDrag.sl - dx; lb.scrollTop = lbDrag.st - dy; lb.classList.add("drag"); }
 });
-document.addEventListener("pointerup", () => { const lb = document.getElementById("lb"); if(lb) lb.classList.remove("drag"); setTimeout(() => { lbDrag = null; }, 0); });
+document.addEventListener("pointerup", e => {
+  const lb = document.getElementById("lb"); if(lb) lb.classList.remove("drag");
+  if(lb && !lb.hidden && lbDrag && !lbDrag.mouse && !lb.classList.contains("zoom")){   // 拡大していないときの左右スワイプで切り替え
+    const dx = e.clientX - lbDrag.x, dy = e.clientY - lbDrag.y;
+    if(Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) lbGo(dx < 0 ? 1 : -1);
+  }
+  setTimeout(() => { lbDrag = null; }, 0);
+});
 document.addEventListener("click", e => {
   const t = e.target; if(!t.closest) return;
   const th = t.closest("[data-lb]");
-  if(th){ e.stopPropagation(); openLightbox(th.dataset.lb); return; }
+  if(th){ e.stopPropagation(); const g = th.closest(".imgs"); openLightbox(th.dataset.lb, g ? [...g.querySelectorAll("[data-lb]")].map(x => x.dataset.lb) : null); return; }
   const lb = t.closest("#lb"); if(!lb) return;
+  const nv = t.closest("[data-lbnav]"); if(nv){ e.stopPropagation(); lbGo(+nv.dataset.lbnav); return; }
   if(lbDrag && lbDrag.moved) return;                         // ドラッグで動かしただけのときは何もしない
   if(t.tagName === "IMG") toggleLbZoom(t, e.clientX, e.clientY);
   else closeLightbox();
 }, true);
-document.addEventListener("keydown", e => { if(e.key === "Escape") closeLightbox(); });
+document.addEventListener("keydown", e => {
+  if(e.key === "Escape") closeLightbox();
+  const lb = document.getElementById("lb");
+  if(lb && !lb.hidden && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !lb.classList.contains("zoom")){ e.preventDefault(); lbGo(e.key === "ArrowRight" ? 1 : -1); }
+});
 
 /* ===== リアクション =====
    保存先: reactions/<投稿ID>_<ユーザーID>_<絵文字の16進コード> = { post, e, uid, name, createdAt }
