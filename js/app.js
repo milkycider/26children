@@ -1618,7 +1618,7 @@ function tableHtml(list){
     </tr>`).join("");
   const tools = `<div class="coltools"><button class="chip edit" data-grpt="edit" aria-pressed="${state.edit}">${state.edit ? "✎ 編集モード ON" : "✎ 編集モード OFF"}</button>
     <button class="chip" id="ft-open" title="全員のいまのSANを、不定の計算のもと(その日の開始時SAN)にする">不定を一括更新</button>
-    <button class="chip" id="rd-next" title="発狂中で残りラウンドがある全員の残りを1減らす">ラウンド経過 ▶</button>
+    <span class="rdg" role="group" aria-label="発狂ラウンド"><button class="chip rd-b" id="rd-prev" title="1ラウンド戻す(発狂中で残りラウンドを指定している全員の残りを1増やす)" aria-label="1ラウンド戻す">◀</button><span class="rd-l" title="発狂ラウンド">R</span><button class="chip rd-b" id="rd-next" title="ラウンド経過(発狂中で残りラウンドがある全員の残りを1減らす)" aria-label="ラウンド経過">▶</button></span>
     <span class="vsep"></span>
     <button class="chip" data-grpt="ini" aria-pressed="${iniOn}">INI</button>
     <button class="chip" data-grpt="cat" aria-pressed="${state.showCat}">能力</button>

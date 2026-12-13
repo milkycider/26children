@@ -278,5 +278,12 @@ document.addEventListener("click", e => {
     showFuteiMsg(`${list.length}人の発狂ラウンドを1減らしました${end.length ? `(${end.join("・")} は終了)` : ""} <button class="lnk" id="rd-undo">取り消す</button>`);
     return;
   }
+  if(t.closest("#rd-prev")){                                  // 1ラウンド戻す(「終了」になった人も含む)
+    const list = D.filter(d => { const L = liveOf(d.ho); return L.insane && L.insR !== null && L.insR !== undefined && L.insR < 99; });
+    if(!list.length){ showFuteiMsg("残りラウンドを指定している発狂中の人はいません"); return; }
+    list.forEach(d => setLive(d.ho, { insR:liveOf(d.ho).insR + 1 }));
+    rdUndo = null; showFuteiMsg(`${list.length}人の発狂ラウンドを1戻しました`);
+    return;
+  }
   if(t.id === "rd-undo" && rdUndo){ rdUndo.forEach(([ho, r]) => setLive(ho, { insR:r })); rdUndo = null; showFuteiMsg("取り消しました"); }
 });
