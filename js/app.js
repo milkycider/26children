@@ -9,7 +9,7 @@ const live = {};                       // { ho: { san, base, insane } }
 let liveMode = "local";                // "local" | "connecting" | "firestore" | "error"
 let fbSave = null, fbCtx = null, fbAuth = null, myUser = null, rpError = false, bdError = false, authError = false, myUid = null;
 const LIVE_KEY = "roado-live-v1";
-const liveOf = ho => live[ho] || (live[ho] = { san:null, base:null, insane:false, hp:null, hpMax:null, mp:null, mpMax:null, sk:{}, img:null, fx:[], note:"" });   // fx = 付与されている効果の記号(FX_DEFS) / note = HO補正のメモ / sk = 書き換えた技能値 { 技能名: 値 } / img = 差し替えた立ち絵のURL
+const liveOf = ho => live[ho] || (live[ho] = { san:null, base:null, insane:false, hp:null, hpMax:null, mp:null, mpMax:null, sk:{}, img:null, fx:[], note:"", armor:"" });   // fx = 付与されている効果の記号(FX_DEFS) / note = HO補正のメモ / sk = 書き換えた技能値 { 技能名: 値 } / img = 差し替えた立ち絵のURL
 const LIVE_MAX = { san:99, base:99, hp:999, hpMax:999, mp:999, mpMax:999 };   // 各項目の上限(0〜上限の整数)
 const indOf = base => (base === null || base === undefined) ? null : base - Math.ceil(base / 5);   // 不定ライン = 開始時SAN − その1/5(端数切り上げ)。SANがこの値以下になると不定
 const toVal = (v, max = 99) => { if(v === "" || v === null || v === undefined) return null; const n = Math.round(Number(v)); return isNaN(n) ? null : Math.max(0, Math.min(max, n)); };
@@ -72,8 +72,9 @@ function setLive(ho, patch, remote){
 /* 技能の書き換え: 1技能ずつ保存する(ほかの人が同時に別の技能を直しても消し合わない)。null = 書き換えを取り消してCSの値に戻す */
 const FX_KEYS = (typeof FX_DEFS !== "undefined" ? FX_DEFS : []).map(f => f.k);
 const cleanFx = a => Array.isArray(a) ? FX_KEYS.filter(k => a.includes(k)) : [];   // 決まった順番に並べ直す・知らない記号は捨てる
-const NOTE_MAX = 500;
+const NOTE_MAX = 500, ARMOR_MAX = 60;
 const cleanNote = v => typeof v === "string" ? v.replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, NOTE_MAX) : "";
+const cleanArmor = v => typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, ARMOR_MAX) : "";
 const cleanSk = o => { const r = {}; if(o && typeof o === "object") Object.keys(o).forEach(k => { if(SKL.includes(k)){ const v = toVal(o[k], 999); if(v !== null) r[k] = v; } }); return r; };
 function setSkill(ho, l, v){
   const L = liveOf(ho), sk = { ...(L.sk || {}) };
@@ -114,7 +115,7 @@ async function initFirebase(){
       snap.docChanges().forEach(ch => {
         const ho = parseInt(ch.doc.id.replace("HO", ""), 10); if(!ho) return;
         const x = ch.doc.data();
-        setLive(ho, { san:toVal(x.san), base:toVal(x.base), insane:!!x.insane, hp:toVal(x.hp, 999), hpMax:toVal(x.hpMax, 999), mp:toVal(x.mp, 999), mpMax:toVal(x.mpMax, 999), sk:cleanSk(x.sk), img:isOurImg(x.img) ? x.img : null, fx:cleanFx(x.fx), note:cleanNote(x.note) }, true);
+        setLive(ho, { san:toVal(x.san), base:toVal(x.base), insane:!!x.insane, hp:toVal(x.hp, 999), hpMax:toVal(x.hpMax, 999), mp:toVal(x.mp, 999), mpMax:toVal(x.mpMax, 999), sk:cleanSk(x.sk), img:isOurImg(x.img) ? x.img : null, fx:cleanFx(x.fx), note:cleanNote(x.note), armor:cleanArmor(x.armor) }, true);
       });
     }, () => setLiveMode("error"));
     fs.onSnapshot(fs.collection(db, "reports"), snap => {
@@ -1154,7 +1155,7 @@ function openInfo(key){
   document.getElementById("info-close").focus();
 }
 function closeInfo(){
-  noteHo = null;
+  memoAt = null;
   document.getElementById("info-ov").classList.remove("open");
   if(!document.getElementById("overlay").classList.contains("open") && !document.getElementById("news-ov").classList.contains("open")) document.documentElement.classList.remove("modal-open");
 }
@@ -1466,37 +1467,54 @@ function fxStyle(k){
   return `--fxc:${hex};--fxt:${lum > 0.62 ? "#1f2d36" : "#fff"}`;
 }
 const fxTip = f => `${f.k}《${f.n}》 ${f.d}`;
-function fxTd(ho){
-  const on = liveOf(ho).fx || [], note = liveOf(ho).note || "";
-  const gap = '<span class="fx fx-gap" aria-hidden="true"></span>';   // 付いていない所は見えない枠で場所を取る(位置を固定するため)
-  const noteChip = note || state.edit
-    ? `<button type="button" class="fx fx-note${note ? " on" : ""}" data-note="${ho}" title="${note ? esc("HO補正: " + note) : "HO補正を書く"}" aria-label="HO補正">補</button>` : gap.replace('fx-gap"', 'fx-gap fx-note"');
-  if(!state.edit) return FX_DEFS.map(f => on.includes(f.k) ? `<span class="fx on fx-${f.k}" style="${fxStyle(f.k)}" title="${esc(fxTip(f))}">${f.k}</span>` : gap).join("") + noteChip;
-  return FX_DEFS.map(f => { const a = on.includes(f.k); return `<button type="button" class="fx fx-${f.k}${a ? " on" : ""}" style="${fxStyle(f.k)}" data-fx="${f.k}" data-ho="${ho}" aria-pressed="${a}" title="${esc(fxTip(f))}(押すと${a ? "外す" : "付ける"})">${f.k}</button>`; }).join("") + noteChip;
+/* 「補」(HO補正)と「R」(装甲): 押すとモーダルで書き込み(編集モード)/読むだけ(それ以外)。カーソルを乗せても中身が出る */
+const MEMO = {
+  note:  { chip:"補", label:"HO補正", max:NOTE_MAX, multi:true, clean:cleanNote, clear:"補正を外す", none:"補正はありません",
+           hint:"戦闘などで付いた特殊な補正の内容を書いてください", ph:"例: 2R目まで回避に+10。被ダメージ時に《CON×5》で気絶判定" },
+  armor: { chip:"R", label:"装甲", max:ARMOR_MAX, multi:false, clean:cleanArmor, clear:"装甲を外す", none:"装甲はありません",
+           hint:"装甲値を書いてください。数字だけでも、条件付きでもOK", ph:"例: 2 / 1D3 / 4(銃弾のみ)" },
+};
+const MEMO_ORDER = ["note", "armor"];
+function memoChip(ho, kind, gap){
+  const m = MEMO[kind], v = liveOf(ho)[kind] || "";
+  if(!v && !state.edit) return gap.replace('fx-gap"', `fx-gap fx-${kind}"`);
+  return `<button type="button" class="fx fx-memo fx-${kind}${v ? " on" : ""}" data-memo="${kind}" data-mho="${ho}" title="${v ? esc(m.label + ": " + v) : m.label + "を書く"}" aria-label="${m.label}">${m.chip}</button>`;
 }
-/* HO補正: 「補」を押すと詳細のモーダル。編集モードでは書き込み・外す、それ以外は読むだけ(カーソルを乗せても全文が出る) */
-let noteHo = null;
-function openNote(ho){
-  const d = D.find(x => x.ho === ho); if(!d) return;
-  const note = liveOf(ho).note || "", edit = state.edit; noteHo = ho;
-  document.getElementById("info-body").innerHTML = `<h2 id="info-title">HO${ho} ${esc(d.en)} のHO補正</h2>`
+function fxTd(ho){
+  const on = liveOf(ho).fx || [];
+  const gap = '<span class="fx fx-gap" aria-hidden="true"></span>';   // 付いていない所は見えない枠で場所を取る(位置を固定するため)
+  const memos = MEMO_ORDER.map(k => memoChip(ho, k, gap)).join("");
+  if(!state.edit) return FX_DEFS.map(f => on.includes(f.k) ? `<span class="fx on fx-${f.k}" style="${fxStyle(f.k)}" title="${esc(fxTip(f))}">${f.k}</span>` : gap).join("") + memos;
+  return FX_DEFS.map(f => { const a = on.includes(f.k); return `<button type="button" class="fx fx-${f.k}${a ? " on" : ""}" style="${fxStyle(f.k)}" data-fx="${f.k}" data-ho="${ho}" aria-pressed="${a}" title="${esc(fxTip(f))}(押すと${a ? "外す" : "付ける"})">${f.k}</button>`; }).join("") + memos;
+}
+let memoAt = null;                                            // 開いているモーダル { ho, kind }
+function openMemo(ho, kind){
+  const d = D.find(x => x.ho === ho), m = MEMO[kind]; if(!d || !m) return;
+  const v = liveOf(ho)[kind] || "", edit = state.edit; memoAt = { ho, kind };
+  const field = m.multi
+    ? `<textarea id="memo-in" maxlength="${m.max}" rows="6" placeholder="${esc(m.ph)}">${esc(v)}</textarea>`
+    : `<input type="text" id="memo-in" maxlength="${m.max}" autocomplete="off" placeholder="${esc(m.ph)}" value="${esc(v)}">`;
+  document.getElementById("info-body").innerHTML = `<h2 id="info-title">HO${ho} ${esc(d.en)} の${m.label}</h2>`
     + (edit
-      ? `<p class="note-hint">戦闘などで付いた特殊な補正の内容を書いてください(${NOTE_MAX}文字まで)。</p>
-         <textarea id="note-ta" maxlength="${NOTE_MAX}" rows="6" placeholder="例: 2R目まで回避に+10。被ダメージ時に《CON×5》で気絶判定">${esc(note)}</textarea>
-         <div class="note-act"><button class="btn rp-send" id="note-save">保存</button>${note ? `<button class="btn" id="note-clear">補正を外す</button>` : ""}<button class="btn" id="note-cancel">やめる</button><span class="note-msg" id="note-msg"></span></div>`
-      : `<p class="note-view">${esc(note) || "補正はありません"}</p>`)
+      ? `<p class="note-hint">${m.hint}(${m.max}文字まで)。</p>${field}
+         <div class="note-act"><button class="btn rp-send" id="memo-save">保存</button>${v ? `<button class="btn" id="memo-clear">${m.clear}</button>` : ""}<button class="btn" id="memo-cancel">やめる</button></div>`
+      : `<p class="note-view">${esc(v) || m.none}</p>`)
     + '<div style="height:12px"></div>';
   document.getElementById("info-ov").classList.add("open");
   document.documentElement.classList.add("modal-open");
-  const ta = document.getElementById("note-ta"); if(ta){ ta.focus(); ta.selectionStart = ta.selectionEnd = ta.value.length; } else document.getElementById("info-close").focus();
+  const inp = document.getElementById("memo-in"); if(inp){ inp.focus(); inp.selectionStart = inp.selectionEnd = inp.value.length; } else document.getElementById("info-close").focus();
 }
+const saveMemo = () => { const { ho, kind } = memoAt; setLive(ho, { [kind]:MEMO[kind].clean(document.getElementById("memo-in").value) }); closeInfo(); };
 document.addEventListener("click", e => {
   const t = e.target; if(!t.closest) return;
-  const nb = t.closest("[data-note]"); if(nb){ openNote(+nb.dataset.note); return; }
-  if(noteHo === null) return;
-  if(t.id === "note-save"){ setLive(noteHo, { note:cleanNote(document.getElementById("note-ta").value) }); closeInfo(); }
-  else if(t.id === "note-clear"){ setLive(noteHo, { note:"" }); closeInfo(); }
-  else if(t.id === "note-cancel") closeInfo();
+  const nb = t.closest("[data-memo]"); if(nb){ openMemo(+nb.dataset.mho, nb.dataset.memo); return; }
+  if(!memoAt) return;
+  if(t.id === "memo-save") saveMemo();
+  else if(t.id === "memo-clear"){ setLive(memoAt.ho, { [memoAt.kind]:"" }); closeInfo(); }
+  else if(t.id === "memo-cancel") closeInfo();
+});
+document.addEventListener("keydown", e => {                   // 装甲(1行)は Enter で保存
+  if(e.key === "Enter" && !e.isComposing && memoAt && e.target.id === "memo-in" && e.target.tagName === "INPUT"){ e.preventDefault(); saveMemo(); }
 });
 document.addEventListener("click", e => {
   const b = e.target.closest && e.target.closest("[data-fx]"); if(!b || !state.edit) return;
@@ -1800,7 +1818,13 @@ function skillHtml(d){
   const memo = d.sm ? `<div class="skmemo">${esc(d.sm)}</div>` : "";
   const L = liveOf(d.ho), ind = indOf(L.base);
   const lvm = `<div class="lvm">現在SAN <b>${L.san === null ? "—" : L.san}</b> ／ 不定ライン <b>${ind === null ? "—" : ind}</b>${L.insane ? ' ／ <b class="bad">発狂中</b>' : ""}</div><div class="lvm">HP <b>${L.hp === null ? "—" : L.hp}/${L.hpMax === null ? "—" : L.hpMax}</b> ／ MP <b>${L.mp === null ? "—" : L.mp}/${L.mpMax === null ? "—" : L.mpMax}</b></div>`
-    + ((L.fx || []).length || L.note ? `<div class="lvm">${(L.fx || []).length ? `付与 ${(L.fx || []).map(k => `<b class="fx on fx-${k}" style="${fxStyle(k)}" title="${esc(fxTip(fxDef(k)))}">${k}</b>${esc(fxDef(k).n)}`).join("　")}` : ""}${(L.fx || []).length && L.note ? " ／ " : ""}${L.note ? `HO補正 <b class="lvm-note">${esc(L.note)}</b>` : ""}</div>` : "");
+    + (() => {                                                   // 付与・装甲・HO補正(あるものだけ)
+      const parts = [];
+      if((L.fx || []).length) parts.push(`付与 ${(L.fx || []).map(k => `<b class="fx on fx-${k}" style="${fxStyle(k)}" title="${esc(fxTip(fxDef(k)))}">${k}</b>${esc(fxDef(k).n)}`).join("　")}`);
+      if(L.armor) parts.push(`装甲 <b>${esc(L.armor)}</b>`);
+      if(L.note) parts.push(`HO補正 <b class="lvm-note">${esc(L.note)}</b>`);
+      return parts.length ? `<div class="lvm">${parts.join(" ／ ")}</div>` : "";
+    })();
   return `<div class="sec">ステータス</div>${lvm}<div class="stg">${STK.map(k => `<div><i>${k}</i><b>${d.st[k] === null ? "—" : d.st[k]}</b></div>`).join("")}</div><div class="sec">技能 <span class="def" style="letter-spacing:0">(薄いグレー=初期値)</span></div><div class="skgrid">${grid}</div>${ho}${memo}`;
 }
 function modalHtml(d){
