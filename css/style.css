@@ -725,9 +725,11 @@ td.hpc{position:relative}
 .fxf .fx.no{border:1px solid #d6453d; color:#d6453d; background:#fff; text-decoration:line-through; text-decoration-thickness:2px}
 
 /* 発狂の残りラウンド(データ一覧) */
-.insr{display:inline-block; margin-left:3px; font-size:11px; vertical-align:middle}
-.insr-n{color:#b3261e}
-.insr-end{color:#fff; background:#b3261e; padding:1px 4px; border-radius:4px}
+/* チェックの位置は動かさず、セルの右上の角に小さく出す(HP欄の装甲と同じ置き方) */
+td.insc{position:relative}
+.insr{position:absolute; top:1px; right:2px; font-size:10px; line-height:1.3; pointer-events:none}
+.insr-n{color:#b3261e; font-weight:700}
+.insr-end{color:#fff; background:#b3261e; padding:0 3px; border-radius:3px; font-weight:700}
 /* リモコンの発狂・付与の行 */
 .rc-s{font-size:14px}
 .rc-s.dn{color:#d6453d} .rc-s.up{color:#1a7f4b}
