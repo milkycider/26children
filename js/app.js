@@ -9,7 +9,7 @@ const live = {};                       // { ho: { san, base, insane } }
 let liveMode = "local";                // "local" | "connecting" | "firestore" | "error"
 let fbSave = null, fbCtx = null, fbAuth = null, myUser = null, rpError = false, bdError = false, authError = false, myUid = null;
 const LIVE_KEY = "roado-live-v1";
-const liveOf = ho => live[ho] || (live[ho] = { san:null, base:null, insane:false, hp:null, hpMax:null, mp:null, mpMax:null, sk:{}, img:null, fx:[], note:"", armor:"" });   // fx = 付与されている効果の記号(FX_DEFS) / note = HO補正のメモ / sk = 書き換えた技能値 { 技能名: 値 } / img = 差し替えた立ち絵のURL
+const liveOf = ho => live[ho] || (live[ho] = { san:null, base:null, insane:false, hp:null, hpMax:null, mp:null, mpMax:null, sk:{}, img:null, fx:[], note:"", armor:"", insR:null });   // insR = 発狂の残りラウンド(null = 指定なし)   // fx = 付与されている効果の記号(FX_DEFS) / note = HO補正のメモ / sk = 書き換えた技能値 { 技能名: 値 } / img = 差し替えた立ち絵のURL
 const LIVE_MAX = { san:99, base:99, hp:999, hpMax:999, mp:999, mpMax:999 };   // 各項目の上限(0〜上限の整数)
 const indOf = base => (base === null || base === undefined) ? null : base - Math.ceil(base / 5);   // 不定ライン = 開始時SAN − その1/5(端数切り上げ)。SANがこの値以下になると不定
 const toVal = (v, max = 99, min = 0) => { if(v === "" || v === null || v === undefined || v === "-") return null; const n = Math.round(Number(v)); return isNaN(n) ? null : Math.max(min, Math.min(max, n)); };
@@ -66,6 +66,7 @@ function applyLive(ho){
   const tr = document.querySelector(`tr[data-ho="${ho}"]`); if(tr) tr.classList.toggle("insane", !!L.insane);
   document.querySelectorAll(`td[data-fxc][data-ho="${ho}"]`).forEach(td => { td.innerHTML = fxTd(ho); });
   document.querySelectorAll(`[data-armc="${ho}"]`).forEach(el => { el.innerHTML = armBadge(ho); });
+  document.querySelectorAll(`[data-insrc="${ho}"]`).forEach(el => { el.innerHTML = insrBadge(ho); });
   if(d0) document.querySelectorAll(`td[data-skc][data-ho="${ho}"]`).forEach(td => { if(!td.contains(document.activeElement)) td.innerHTML = skTd(d0, td.dataset.skc); });
 }
 function setLive(ho, patch, remote){
@@ -123,7 +124,7 @@ async function initFirebase(){
       snap.docChanges().forEach(ch => {
         const ho = parseInt(ch.doc.id.replace("HO", ""), 10); if(!ho) return;
         const x = ch.doc.data();
-        setLive(ho, { san:toVal(x.san, 99, -99), base:toVal(x.base), insane:!!x.insane, hp:toVal(x.hp, 999, -99), hpMax:toVal(x.hpMax, 999), mp:toVal(x.mp, 999, -99), mpMax:toVal(x.mpMax, 999), sk:cleanSk(x.sk), img:isOurImg(x.img) ? x.img : null, fx:cleanFx(x.fx), note:cleanNote(x.note), armor:cleanArmor(x.armor) }, true);
+        setLive(ho, { san:toVal(x.san, 99, -99), base:toVal(x.base), insane:!!x.insane, hp:toVal(x.hp, 999, -99), hpMax:toVal(x.hpMax, 999), mp:toVal(x.mp, 999, -99), mpMax:toVal(x.mpMax, 999), sk:cleanSk(x.sk), img:isOurImg(x.img) ? x.img : null, fx:cleanFx(x.fx), note:cleanNote(x.note), armor:cleanArmor(x.armor), insR:toVal(x.insR, 99) }, true);
       });
     }, () => setLiveMode("error"));
     fs.onSnapshot(fs.collection(db, "reports"), snap => {
@@ -170,7 +171,7 @@ document.addEventListener("focusout", e => {
 document.addEventListener("change", e => {
   const el = e.target; if(!el.dataset || !el.dataset.lv) return;
   const ho = parseInt(el.dataset.ho, 10), k = el.dataset.lv;
-  if(k === "insane") setLive(ho, { insane:el.checked });
+  if(k === "insane") setLive(ho, el.checked ? { insane:true } : { insane:false, insR:null });   // 発狂を外したら残りラウンドも消す
   else if(k === "note"){ const v = cleanNote(el.value); setLive(ho, { note:v }); el.value = v; }
   else if(k === "sk"){ const v = toVal(el.value, 999); setSkill(ho, el.dataset.sk, v); el.value = v === null ? "" : v; }
   else {
@@ -1488,9 +1489,14 @@ function liveCells(d, cl){
   const L = liveOf(d.ho), ind = indOf(L.base), v = x => x === null ? "" : x, dis = state.edit ? "" : " disabled";
   return `<td class="num lvc gb${cl("SAN")}"><input type="text" class="lv" data-lv="san" data-ho="${d.ho}" maxlength="3" autocomplete="off" inputmode="numeric" placeholder="${(d.st.POW ?? 0) * 5}" value="${v(L.san)}" aria-label="HO${d.ho} 現在SAN"${dis}></td>`
     + `<td class="num lvc${cl("IND")}"><input type="text" class="lv ind" data-lv="base" data-ho="${d.ho}" inputmode="numeric" autocomplete="off" value="${ind === null ? "" : ind}" title="不定ライン(SANがこの値以下で不定)。編集モードONでクリック → その日の開始時SANを入力" aria-label="HO${d.ho} 不定ライン(入力は開始時SAN)"${dis}></td>`
-    + `<td class="num lvc${cl("INS")}"><input type="checkbox" class="lvchk" data-lv="insane" data-ho="${d.ho}"${L.insane ? " checked" : ""} aria-label="HO${d.ho} 発狂"${dis}></td>`;
+    + `<td class="num lvc${cl("INS")}"><input type="checkbox" class="lvchk" data-lv="insane" data-ho="${d.ho}"${L.insane ? " checked" : ""} aria-label="HO${d.ho} 発狂"${dis}><span class="insr" data-insrc="${d.ho}">${insrBadge(d.ho)}</span></td>`;
 }
 const hpDef = d => Math.ceil(((d.st.CON ?? 0) + (d.st.SIZ ?? 0)) / 2), mpDef = d => d.st.POW ?? 0;   // 欄が空のとき薄く出す初期値(HP=(CON+SIZ)/2切り上げ, MP=POW)
+/* 発狂の残りラウンド(発狂欄のチェックの横に「5R」。0になったら「終了」) */
+function insrBadge(ho){
+  const L = liveOf(ho); if(!L.insane || L.insR === null || L.insR === undefined) return "";
+  return L.insR > 0 ? `<b class="insr-n" title="発狂の残りラウンド">${L.insR}R</b>` : `<b class="insr-end" title="発狂ラウンドが終わりました(チェックは手で外してください)">終了</b>`;
+}
 /* HP欄の右上に小さく装甲を出す(+3 など)。条件付きの装甲は先頭の数字に * を付ける。押すと装甲のモーダル */
 function armBadge(ho){
   const a = liveOf(ho).armor || ""; if(!a) return "";
@@ -1610,6 +1616,7 @@ function tableHtml(list){
     </tr>`).join("");
   const tools = `<div class="coltools"><button class="chip edit" data-grpt="edit" aria-pressed="${state.edit}">${state.edit ? "✎ 編集モード ON" : "✎ 編集モード OFF"}</button>
     <button class="chip" id="ft-open" title="全員のいまのSANを、不定の計算のもと(その日の開始時SAN)にする">不定を一括更新</button>
+    <button class="chip" id="rd-next" title="発狂中で残りラウンドがある全員の残りを1減らす">ラウンド経過 ▶</button>
     <span class="vsep"></span>
     <button class="chip" data-grpt="ini" aria-pressed="${iniOn}">INI</button>
     <button class="chip" data-grpt="cat" aria-pressed="${state.showCat}">能力</button>
@@ -1884,7 +1891,7 @@ function skillHtml(d){
   const ho = d.hn ? `<dl style="margin:12px 0 0"><dt>HO推奨技能</dt><dd>${esc(d.hn)}${d.hv !== null ? ` <b>${d.hv}</b>` : ""}</dd></dl>` : "";
   const memo = d.sm ? `<div class="skmemo">${esc(d.sm)}</div>` : "";
   const L = liveOf(d.ho), ind = indOf(L.base);
-  const lvm = `<div class="lvm">現在SAN <b>${L.san === null ? "—" : L.san}</b> ／ 不定ライン <b>${ind === null ? "—" : ind}</b>${L.insane ? ' ／ <b class="bad">発狂中</b>' : ""}</div><div class="lvm">HP <b>${L.hp === null ? "—" : L.hp}/${L.hpMax === null ? "—" : L.hpMax}</b> ／ MP <b>${L.mp === null ? "—" : L.mp}/${L.mpMax === null ? "—" : L.mpMax}</b></div>`
+  const lvm = `<div class="lvm">現在SAN <b>${L.san === null ? "—" : L.san}</b> ／ 不定ライン <b>${ind === null ? "—" : ind}</b>${L.insane ? ` ／ <b class="bad">発狂中${L.insR === null || L.insR === undefined ? "" : L.insR > 0 ? `(残り${L.insR}R)` : "(ラウンド終了)"}</b>` : ""}</div><div class="lvm">HP <b>${L.hp === null ? "—" : L.hp}/${L.hpMax === null ? "—" : L.hpMax}</b> ／ MP <b>${L.mp === null ? "—" : L.mp}/${L.mpMax === null ? "—" : L.mpMax}</b></div>`
     + (() => {                                                   // 付与・装甲・HO補正(あるものだけ)
       const parts = [];
       if((L.fx || []).length) parts.push(`付与 ${(L.fx || []).map(k => `<b class="fx on fx-${k}" style="${fxStyle(k)}" title="${esc(fxTip(fxDef(k)))}">${k}</b>${esc(fxDef(k).n)}`).join("　")}`);

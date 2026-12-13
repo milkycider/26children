@@ -1,4 +1,4 @@
-/* ===== リモコン(SAN・HP・MP・装甲を増減する) =====
+/* ===== リモコン(SAN・HP・MP・装甲の増減、発狂と残りラウンド、付与の付け外し) =====
    画面右下の「リモコン」から開く。編集モードとは関係なく使える。
    ・−/+ のプルダウンで増減を選ぶ → 変更後の値を確認してから「まとめて反映」で保存
    ・反映したあとしばらく「取り消す」が出る
@@ -18,10 +18,16 @@ const RC_ROWS = [
 ];
 const rowOf = k => RC_ROWS.find(r => r.k === k);
 const zeroPend = () => ({ san:0, hp:0, mp:0, armor:0 });
-const rc = { open:false, ho:null, pend:zeroPend(), mi:zeroPend(), pl:zeroPend(), neg:{}, msg:"", warn:"" };   // mi = −側で選んだ量 / pl = ＋側で選んだ量 / pend = pl − mi
+const rc = { open:false, ho:null, pend:zeroPend(), mi:zeroPend(), pl:zeroPend(), neg:{}, ins:{}, fxp:{}, msg:"", warn:"" };   // ins = 発狂の変更 { on, r } / fxp = 付与の変更 { F:true/false }   // mi = −側で選んだ量 / pl = ＋側で選んだ量 / pend = pl − mi
 try { const v = JSON.parse(localStorage.getItem(RC_KEY) || "{}"); if(v.ho >= 1 && v.ho <= 26) rc.ho = v.ho; } catch(e){}
 const rcSave = () => { try { localStorage.setItem(RC_KEY, JSON.stringify({ ho:rc.ho })); } catch(e){} };
-const rcClear = () => { rc.pend = zeroPend(); rc.mi = zeroPend(); rc.pl = zeroPend(); rc.neg = {}; rc.warn = ""; };
+const rcClear = () => { rc.pend = zeroPend(); rc.mi = zeroPend(); rc.pl = zeroPend(); rc.neg = {}; rc.ins = {}; rc.fxp = {}; rc.warn = ""; };
+/* 発狂・付与の「反映後の状態」 */
+const insNext = L => ({ on:"on" in rc.ins ? rc.ins.on : !!L.insane, r:"r" in rc.ins ? rc.ins.r : (L.insR ?? null) });
+const fxNext = L => FX_DEFS.map(f => f.k).filter(k => k in rc.fxp ? rc.fxp[k] : (L.fx || []).includes(k));
+const insChanged = L => { const n = insNext(L); return n.on !== !!L.insane || (n.on && n.r !== (L.insR ?? null)); };
+const fxChanged = L => fxNext(L).join() !== cleanFx(L.fx).join();
+const rcAny = L => RC_ROWS.some(r => rc.pend[r.k]) || insChanged(L) || fxChanged(L);
 
 /* 変更後の値。上は最大値で止める(選んだ時点で切り詰め済み)。下は「0で止める」か「マイナスまで」 */
 function rcCalc(L, row){
@@ -53,14 +59,14 @@ const ddBtn = (r, sign) => {
 let ddOpen = null;                                            // { k, sign, btn }
 function ddClose(){ const l = document.getElementById("rc-list"); if(l) l.hidden = true; if(ddOpen && ddOpen.btn) ddOpen.btn.classList.remove("on"); ddOpen = null; }
 function ddShow(btn){
-  const k = btn.dataset.rcdd, sign = +btn.dataset.sign, row = rowOf(k);
+  const k = btn.dataset.rcdd, sign = +btn.dataset.sign, row = k === "insR" ? { steps:30 } : rowOf(k);
   if(ddOpen && ddOpen.btn === btn){ ddClose(); return; }
   ddClose();
   let l = document.getElementById("rc-list");
   if(!l){ l = document.createElement("div"); l.id = "rc-list"; l.className = "rc-list"; l.setAttribute("role", "listbox"); document.body.appendChild(l); }
-  const now = sign < 0 ? rc.mi[k] : rc.pl[k];
-  let h = `<button type="button" role="option" data-ddv="0" class="none">なし</button>`;
-  for(let i = 1; i <= row.steps; i++) h += `<button type="button" role="option" data-ddv="${sign * i}"${i === now ? ' class="cur" aria-selected="true"' : ""}>${sign > 0 ? "+" : "−"}${i}</button>`;
+  const isR = k === "insR", now = isR ? insNext(liveOf(rc.ho)).r : sign < 0 ? rc.mi[k] : rc.pl[k];
+  let h = `<button type="button" role="option" data-ddv="${isR ? "" : 0}" class="none">${isR ? "指定なし" : "なし"}</button>`;
+  for(let i = isR ? 0 : 1; i <= row.steps; i++) h += `<button type="button" role="option" data-ddv="${isR ? i : sign * i}"${i === now ? ' class="cur" aria-selected="true"' : ""}>${isR ? i + "R" : (sign > 0 ? "+" : "−") + i}</button>`;
   l.innerHTML = h; l.hidden = false; l.scrollTop = 0;
   const b = btn.getBoundingClientRect(), itemH = l.firstElementChild.getBoundingClientRect().height || 32;
   const want = Math.min(row.steps, 10) * itemH + 8, below = innerHeight - b.bottom - 8, above = b.top - 8;
@@ -91,7 +97,9 @@ document.addEventListener("click", e => {
   const t = e.target; if(!t.closest) return;
   const dd = t.closest("[data-rcdd]"); if(dd){ ddShow(dd); return; }
   const op = t.closest("#rc-list [data-ddv]");
-  if(op && ddOpen){ const { k, sign } = ddOpen, v = +op.dataset.ddv; ddClose(); rcAdd(k, v, sign); const b = document.querySelector(`[data-rcdd="${k}"][data-sign="${sign}"]`); if(b) b.focus(); return; }
+  if(op && ddOpen){ const { k, sign } = ddOpen, v = +op.dataset.ddv; ddClose();
+    if(k === "insR"){ const r = op.dataset.ddv === "" ? null : v; rc.ins.r = r; if(r !== null) rc.ins.on = true; rcDraw(); }   // ラウンドを選んだら発狂ONにする
+    else rcAdd(k, v, sign); const b = document.querySelector(`[data-rcdd="${k}"][data-sign="${sign}"]`); if(b) b.focus(); return; }
   if(ddOpen && !t.closest("#rc-list")) ddClose();
 }, true);
 document.addEventListener("keydown", e => {
@@ -104,11 +112,29 @@ document.addEventListener("keydown", e => {
 window.addEventListener("resize", ddClose);
 document.addEventListener("scroll", e => { if(ddOpen && !(e.target.closest && e.target.closest("#rc-list"))) ddClose(); }, true);
 
+/* 発狂の行: [発狂する/解除] と 残りラウンド ▾(数を選ぶと置き換え) */
+function insRowHtml(L){
+  const n = insNext(L), ch = insChanged(L);
+  const now = L.insane ? `発狂中${L.insR === null || L.insR === undefined ? "" : ` ${L.insR}R`}` : "なし";
+  const nx = n.on ? `発狂${n.r === null ? "" : ` ${n.r}R`}` : "解除";
+  const rBtn = `<button type="button" class="rc-dd${"r" in rc.ins && n.r !== (L.insR ?? null) ? " set" : ""}" data-rcdd="insR" data-sign="0" aria-haspopup="listbox" aria-label="発狂の残りラウンド">${n.r === null ? "R" : n.r + "R"}<span class="rc-car" aria-hidden="true">▾</span></button>`;
+  return `<div class="rc-row${ch ? " ch" : ""}"><span class="rc-l">発狂</span>
+    <span class="rc-v"><span class="rc-main"><b class="rc-s">${now}</b>${ch ? `<span class="rc-ar">→</span><b class="rc-s ${n.on ? "dn" : "up"}">${nx}</b>` : ""}</span></span>
+    <span class="rc-ctl"><button type="button" class="rc-tg${n.on ? " on" : ""}" data-rcins aria-pressed="${n.on}" title="${n.on ? "押すと発狂を解除" : "押すと発狂にする"}">${n.on ? "発狂中" : "発狂"}</button>${rBtn}<button class="rc-rs" data-rcr="ins" title="この行の変更をやめる" aria-label="発狂の変更をやめる"${ch ? "" : ' style="visibility:hidden" tabindex="-1"'}>×</button></span></div>`;
+}
+/* 付与の行: F G T Z を押して付け外し(反映するまで保存しない) */
+function fxRowHtml(L){
+  const nx = fxNext(L), ch = fxChanged(L);
+  const chips = FX_DEFS.map(f => { const on = nx.includes(f.k), moved = f.k in rc.fxp && rc.fxp[f.k] !== (L.fx || []).includes(f.k);
+    return `<button type="button" class="fx fx-${f.k}${on ? " on" : ""}${moved ? " moved" : ""}" style="${fxStyle(f.k)}" data-rcfx="${f.k}" aria-pressed="${on}" title="${esc(fxTip(f))}(押すと${on ? "外す" : "付ける"})">${f.k}</button>`; }).join("");
+  return `<div class="rc-row${ch ? " ch" : ""}"><span class="rc-l">付与</span><span class="rc-fx">${chips}</span>
+    <span class="rc-ctl"><button class="rc-rs" data-rcr="fx" title="この行の変更をやめる" aria-label="付与の変更をやめる"${ch ? "" : ' style="visibility:hidden" tabindex="-1"'}>×</button></span></div>`;
+}
 function rcHtml(){
   const ho = rc.ho, d = D.find(x => x.ho === ho);
   const sel = `<select id="rc-ho" aria-label="HOを選ぶ"><option value="">HOを選ぶ</option>${D.map(x => `<option value="${x.ho}"${x.ho === ho ? " selected" : ""}>HO${x.ho} ${esc(x.pc)}</option>`).join("")}</select>`;
   if(!d) return `<div class="rc-head"><b>リモコン</b>${sel}<button class="btn rc-x" id="rc-close" aria-label="閉じる">✕</button></div><p class="rc-empty">操作するHOを選んでください。選んだHOは次から最初に出ます。</p>`;
-  const L = liveOf(ho), any = RC_ROWS.some(r => rc.pend[r.k]);
+  const L = liveOf(ho), any = rcAny(L);
   const rows = RC_ROWS.map(r => {
     const c = rcCalc(L, r);
     if(c.cur === null) return `<div class="rc-row off"><span class="rc-l">${r.label}</span><span class="rc-na">${esc(r.na ? r.na(L) : "未入力(データ一覧の編集モードで入力)")}</span></div>`;
@@ -118,7 +144,7 @@ function rcHtml(){
     return `<div class="rc-row${ch ? " ch" : ""}"><span class="rc-l">${r.label}</span>
       <span class="rc-v"><span class="rc-main"><b>${c.cur}</b>${ch ? `<span class="rc-ar">→</span><b class="rc-n ${c.d < 0 || c.next < 0 ? "dn" : "up"}">${c.next}</b>` : ""}${c.max !== null && c.max !== undefined && r.showMax ? `<span class="rc-m">/${c.max}</span>` : ""}</span>${ch && c.d !== 0 ? `<span class="rc-d">(${c.d > 0 ? "+" : "−"}${Math.abs(c.d)})</span>` : ""}</span>
       <span class="rc-ctl">${ddBtn(r, -1)}${ddBtn(r, 1)}<button class="rc-rs" data-rcr="${r.k}" title="この行の変更をやめる" aria-label="${r.label}の変更をやめる"${ch ? "" : ' style="visibility:hidden" tabindex="-1"'}>×</button></span>${negSw}</div>`;
-  }).join("");
+  }).join("") + insRowHtml(L) + fxRowHtml(L);
   const hints = [...(rc.warn ? [rc.warn] : []), ...(any ? rcHints(L) : [])];
   return `<div class="rc-head"><b>リモコン</b>${sel}<button class="btn rc-x" id="rc-close" aria-label="閉じる">✕</button></div>
     <div class="rc-rows">${rows}</div>
@@ -131,7 +157,7 @@ function rcDraw(){
   let fab = document.getElementById("rc-fab"), pn = document.getElementById("rc-panel");
   if(!fab){
     fab = document.createElement("button"); fab.id = "rc-fab"; fab.className = "rc-fab"; fab.type = "button";
-    fab.title = "SAN・HP・MP・装甲を増減するリモコン"; fab.textContent = "リモコン";
+    fab.title = "SAN・HP・MP・装甲の増減、発狂、付与をまとめて変えるリモコン"; fab.textContent = "リモコン";
     document.body.appendChild(fab);
     pn = document.createElement("div"); pn.id = "rc-panel"; pn.className = "rc-panel"; pn.setAttribute("role", "dialog"); pn.setAttribute("aria-label", "リモコン");
     document.body.appendChild(pn);
@@ -142,7 +168,7 @@ function rcDraw(){
   pn.hidden = !here || !rc.open;
   if(!rc.open) ddClose();
   if(rc.open){
-    const a = document.activeElement, keep = a && pn.contains(a) ? (a.id ? "#" + CSS.escape(a.id) : a.dataset.rcdd ? `[data-rcdd="${a.dataset.rcdd}"][data-sign="${a.dataset.sign}"]` : a.dataset.rcneg ? `[data-rcneg="${a.dataset.rcneg}"][data-v="${a.dataset.v}"]` : null) : null;
+    const a = document.activeElement, keep = a && pn.contains(a) ? (a.id ? "#" + CSS.escape(a.id) : a.dataset.rcdd ? `[data-rcdd="${a.dataset.rcdd}"][data-sign="${a.dataset.sign}"]` : a.dataset.rcneg ? `[data-rcneg="${a.dataset.rcneg}"][data-v="${a.dataset.v}"]` : a.dataset.rcfx ? `[data-rcfx="${a.dataset.rcfx}"]` : a.hasAttribute("data-rcins") ? "[data-rcins]" : null) : null;
     pn.innerHTML = rcHtml();
     if(keep){ const n = pn.querySelector(keep); if(n) n.focus(); }
   }
@@ -152,6 +178,8 @@ let rcUndo = null, rcTimer = null;
 function rcApply(){
   const ho = rc.ho, L = liveOf(ho), patch = {}, before = {}, parts = [];
   RC_ROWS.forEach(r => { const c = rcCalc(L, r); if(c.cur !== null && c.d !== 0){ patch[r.k] = r.put ? r.put(c.next) : c.next; before[r.k] = L[r.k]; parts.push(`${r.label} ${c.cur}→${c.next}`); } });
+  if(insChanged(L)){ const n = insNext(L); patch.insane = n.on; patch.insR = n.on ? n.r : null; before.insane = !!L.insane; before.insR = L.insR ?? null; parts.push(n.on ? `発狂${n.r === null ? "" : n.r + "R"}` : "発狂を解除"); }
+  if(fxChanged(L)){ const nx = fxNext(L); patch.fx = nx; before.fx = cleanFx(L.fx); parts.push(`付与 ${nx.join("") || "なし"}`); }
   if(!parts.length){ rcClear(); rcDraw(); return; }
   setLive(ho, patch);
   rcClear();
@@ -177,8 +205,10 @@ document.addEventListener("click", e => {
   if(t.closest("#rc-go")){ rcApply(); return; }
   if(t.closest("#rc-reset")){ rcClear(); rcDraw(); return; }
   if(t.closest("#rc-undo")){ rcDoUndo(); return; }
+  if(t.closest("[data-rcins]")){ const L = liveOf(rc.ho), n = insNext(L); rc.ins.on = !n.on; if(!rc.ins.on) rc.ins.r = null; rcDraw(); return; }
+  const fx = t.closest("[data-rcfx]"); if(fx){ const L = liveOf(rc.ho), k = fx.dataset.rcfx, on = fxNext(L).includes(k); if((L.fx || []).includes(k) === !on) delete rc.fxp[k]; else rc.fxp[k] = !on; rcDraw(); return; }
   const ng = t.closest("[data-rcneg]"); if(ng){ rc.neg[ng.dataset.rcneg] = ng.dataset.v === "1"; rcDraw(); return; }
-  const rs = t.closest("[data-rcr]"); if(rs){ const k = rs.dataset.rcr; rc.pend[k] = rc.mi[k] = rc.pl[k] = 0; delete rc.neg[rs.dataset.rcr]; rc.warn = ""; rcDraw(); }
+  const rs = t.closest("[data-rcr]"); if(rs){ const k = rs.dataset.rcr; if(k === "ins"){ rc.ins = {}; rcDraw(); return; } if(k === "fx"){ rc.fxp = {}; rcDraw(); return; } rc.pend[k] = rc.mi[k] = rc.pl[k] = 0; delete rc.neg[rs.dataset.rcr]; rc.warn = ""; rcDraw(); }
 });
 document.addEventListener("change", e => {
   const t = e.target; if(!t.closest || !t.closest("#rc-panel")) return;
@@ -192,7 +222,7 @@ render = function(...a){ const r = _render.apply(this, a); rcDraw(); return r; }
 
 /* ほかの人の変更が届いたら、開いているリモコンの数字も更新する */
 const _setLive = setLive;
-setLive = function(ho, patch, remote){ _setLive(ho, patch, remote); if(rc.open && ho === rc.ho && ("san" in patch || "hp" in patch || "mp" in patch || "hpMax" in patch || "mpMax" in patch || "base" in patch || "armor" in patch)) rcDraw(); };
+setLive = function(ho, patch, remote){ _setLive(ho, patch, remote); if(rc.open && ho === rc.ho && ("san" in patch || "hp" in patch || "mp" in patch || "hpMax" in patch || "mpMax" in patch || "base" in patch || "armor" in patch || "insane" in patch || "insR" in patch || "fx" in patch)) rcDraw(); };
 
 /* ===== 不定を一括更新: 全員の「不定の計算のもと(開始時SAN)」を、いまの現在SANにする ===== */
 let futeiUndo = null, futeiTimer = null;
@@ -234,3 +264,19 @@ document.addEventListener("click", e => {
 });
 
 rcDraw();
+
+/* ===== ラウンド経過: 発狂中で残りラウンドがある全員の残りを1減らす(ラウンド数そのものは数えない) ===== */
+let rdUndo = null;
+document.addEventListener("click", e => {
+  const t = e.target; if(!t.closest) return;
+  if(t.closest("#rd-next")){
+    const list = D.filter(d => { const L = liveOf(d.ho); return L.insane && L.insR > 0; });
+    if(!list.length){ showFuteiMsg("残りラウンドのある発狂中の人はいません"); rdUndo = null; return; }
+    rdUndo = list.map(d => [d.ho, liveOf(d.ho).insR]);
+    list.forEach(d => setLive(d.ho, { insR:liveOf(d.ho).insR - 1 }));
+    const end = list.filter(d => liveOf(d.ho).insR === 0).map(d => "HO" + d.ho);
+    showFuteiMsg(`${list.length}人の発狂ラウンドを1減らしました${end.length ? `(${end.join("・")} は終了)` : ""} <button class="lnk" id="rd-undo">取り消す</button>`);
+    return;
+  }
+  if(t.id === "rd-undo" && rdUndo){ rdUndo.forEach(([ho, r]) => setLive(ho, { insR:r })); rdUndo = null; showFuteiMsg("取り消しました"); }
+});
