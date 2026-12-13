@@ -722,3 +722,4 @@ td.hpc{position:relative}
 .fxf-l{font-size:12px; color:var(--muted); margin-right:4px}
 .fxf .fx{margin:0; cursor:pointer}
 .fxf .fx-note{margin-left:3px}
+.fxf .fx.no{border:1px solid #d6453d; color:#d6453d; background:#fff; text-decoration:line-through; text-decoration-thickness:2px}
