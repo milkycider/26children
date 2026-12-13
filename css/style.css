@@ -298,7 +298,7 @@ body[data-page="reports"] .controls, body[data-page="reports"] .count{display:no
 .rp-list{margin-bottom:14px}
 .rp-list h3{margin:0 0 10px; font-size:16px}
 .rp-list h3 b{display:inline-block; margin-left:4px; min-width:22px; text-align:center; background:var(--panel2); border:1px solid var(--line); border-radius:99px; font-size:12px; padding:0 6px}
-.rp{border:1px solid var(--line); border-left:6px solid var(--c); border-radius:10px; padding:10px 14px; margin-bottom:8px; background:#fff}
+.rp{border:1px solid var(--line); border-left:6px solid var(--c, var(--line)); border-radius:10px; padding:10px 14px; margin-bottom:8px; background:#fff}
 .rp-head{display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; font-size:12px; color:var(--muted)}
 .rp-ho{font-weight:700; color:var(--text); font-size:14px}
 .rp-cat{background:var(--panel2); border:1px solid var(--line); border-radius:99px; padding:0 8px}
