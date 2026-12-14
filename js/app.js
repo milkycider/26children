@@ -647,7 +647,7 @@ function loadEmoji(){
   if(rxAll) return Promise.resolve(rxAll);
   if(rxLoading) return rxLoading;
   rxLoading = new Promise(res => {
-    const sc = document.createElement("script"); sc.src = "js/emoji.js";
+    const sc = document.createElement("script"); sc.src = "js/emoji.js?v=20261214-3";
     sc.onload = () => {
       rxAll = (window.RX_ALL || []).map(g => ({ n:g.n, list:g.l.split("\n").map(line => { const i = line.indexOf("|"); return { e:line.slice(0, i), k:kana(line.slice(i + 1)) }; }) }));
       res(rxAll);
@@ -1157,7 +1157,8 @@ function openNamePop(){
   const logged = useFs() && myUser;
   pop.innerHTML = `<label class="np-l">表示する名前<input id="np-in" maxlength="20" autocomplete="off" value="${esc(getName())}" placeholder="例: キャラA"></label>
     <p class="np-note">掲示板の投稿・返信、リアクション、不具合報告の名前に使います(20文字まで)。${logged ? "Googleでログイン中なので、ほかの端末でも同じ名前になります。" : useFs() ? "Googleでログインすると、ほかの端末でも同じ名前になります。" : ""}Googleアカウントの名前は使いません。</p>
-    <div class="np-act"><button class="btn rp-send" id="np-save">保存</button><button class="btn" id="np-cancel">やめる</button></div>`;
+    <div class="np-act"><button class="btn rp-send" id="np-save">保存</button><button class="btn" id="np-cancel">やめる</button></div>
+    ${useFs() && fbAuth ? `<div class="np-login">${logged ? `<span title="${esc(myUser.email)}">Googleでログイン中</span><button class="lnk" id="np-logout">ログアウト</button>` : `<button class="btn" id="np-glogin">Googleでログイン</button>`}<button class="lq" id="np-help" aria-label="ログインについて">?</button></div>` : ""}`;   /* ログインの操作(スマホでは上の欄からここへ移す) */
   pop.hidden = false;
   const i = document.getElementById("np-in"); i.focus(); i.select();
 }
@@ -1172,6 +1173,9 @@ document.addEventListener("click", e => {
   if(t.closest("#namebtn")){ const p = document.getElementById("namepop"); if(p && !p.hidden) closeNamePop(); else openNamePop(); return; }
   if(t.closest("#np-save")){ saveNamePop(); return; }
   if(t.closest("#np-cancel")){ closeNamePop(); return; }
+  if(t.closest("#np-glogin")){ closeNamePop(); googleLogin(); return; }
+  if(t.closest("#np-logout")){ closeNamePop(); fbAuth.au.signOut(fbAuth.auth); return; }
+  if(t.closest("#np-help")){ closeNamePop(); toggleHelp(true); return; }
   if(!t.closest("#namepop") && t.isConnected) closeNamePop();
 });
 document.addEventListener("keydown", e => {
@@ -1213,7 +1217,7 @@ document.addEventListener("click", e => {
   if(t.closest("#glogin")){ googleLogin(); return; }
   if(t.closest("#logout")){ fbAuth.au.signOut(fbAuth.auth); return; }
   if(t.closest("#lhelp-open")){ toggleHelp(document.getElementById("lhelp").hidden); return; }
-  if(t.closest("#lhelp-close") || (!t.closest("#lhelp") && !document.getElementById("lhelp").hidden)) toggleHelp(false);
+  if(t.closest("#lhelp-close") || (!t.closest("#lhelp") && !t.closest("#np-help") && !document.getElementById("lhelp").hidden)) toggleHelp(false);
 });
 document.addEventListener("keydown", e => { if(e.key === "Escape" && !document.getElementById("lhelp").hidden) toggleHelp(false); });
 
