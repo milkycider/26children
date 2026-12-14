@@ -631,6 +631,7 @@ td .cs{display:block; line-height:1.1; margin-top:1px}
 .namebtn{display:inline-flex; align-items:center; gap:6px; max-width:220px}
 .namebtn .nb-l{font-size:11px; color:var(--muted)}
 .namebtn .nb-n{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.np-login{display:none; align-items:center; gap:8px; flex-wrap:wrap; margin-top:10px; padding-top:10px; border-top:1px solid var(--line); font-size:12px; color:var(--muted)}
 .namepop{position:absolute; right:0; top:calc(100% + 6px); z-index:41; width:min(320px, calc(100vw - 24px)); box-sizing:border-box; background:var(--panel); border:1px solid var(--line); border-left:6px solid var(--accent); border-radius:14px; padding:14px 16px; box-shadow:0 10px 30px rgba(10,55,75,.18); text-align:left}
 .np-l{display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted)}
 .np-l input{font:inherit; font-size:15px; color:var(--text); padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:#fff}
@@ -800,6 +801,10 @@ body[data-page="skills"] .sitefoot{width:100%; box-sizing:border-box; padding-bo
   .ttl .yomi, .ttl .sub, header.top .count{display:none}
   .hright{flex-direction:row; align-items:center}
   .hbtns{flex-wrap:nowrap}
+  .hbtns > button{white-space:nowrap}
+  .namebtn{max-width:120px}
+  #login{display:none !important}   /* ログイン・ログアウトは「名前」の小窓の中に出す */
+  .np-login{display:flex}
   .sitefoot{padding:8px 12px 10px; font-size:10px}
   .flinks .lnk{font-size:11px}
   .fcoc{font-size:9.5px}
@@ -1171,6 +1176,20 @@ body[data-page="receipt"] #rcp{flex:1; min-height:0; display:flex; flex-directio
 #rcp .sv-dot, #rcp-modals .sv-dot{display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:middle; border:1px solid rgba(0,0,0,.25)}
 #rcp #sv-at, #rcp-modals #sv-at{display:block; margin-top:3px}
 
+/* スマホ: 割り込みは細い帯にして最新の2件だけ(場面の下が埋まらないように)・再生の操作部分も小さく */
+@media (max-width:540px){
+  #rcp .bs-subs, #rcp-modals .bs-subs{gap:3px; max-height:none}
+  #rcp .bs-subs.l, #rcp-modals .bs-subs.l{left:calc(64% + 10px); right:6px; width:auto} #rcp .bs-subs.r, #rcp-modals .bs-subs.r{right:calc(64% + 10px); left:6px; width:auto}
+  #rcp .bs-subl, #rcp-modals .bs-subl{padding:2px 6px; border-width:1px; border-left-width:4px; border-radius:7px}
+  #rcp .bs-subl .bs-mini, #rcp-modals .bs-subl .bs-mini{display:none}
+  #rcp .bs-subt, #rcp-modals .bs-subt{font-size:10px; line-height:1.25}
+  #rcp .bs-subt b, #rcp-modals .bs-subt b{font-size:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  #rcp .bs-subt i, #rcp-modals .bs-subt i{font-size:11px}
+  #rcp .bs-subl:nth-child(n+3), #rcp-modals .bs-subl:nth-child(n+3){display:none}
+  #rcp .pl-ctl, #rcp-modals .pl-ctl{gap:4px} #rcp .pbtn, #rcp-modals .pbtn{min-width:34px; height:30px} #rcp .pbtn.main, #rcp-modals .pbtn.main{min-width:42px} #rcp #pl-bar, #rcp-modals #pl-bar{min-width:70px}
+  #rcp .pl-pos, #rcp-modals .pl-pos{min-width:0; font-size:11px} #rcp #pl-spd, #rcp-modals #pl-spd, #rcp #pl-bg, #rcp-modals #pl-bg{font-size:12px; padding:2px 4px; height:28px} #rcp .pl-opt, #rcp-modals .pl-opt{font-size:11px}
+}
+
 /* 一括置換 */
 #rcp-modals .rpl-ck{display:flex; flex-wrap:wrap; gap:4px 14px}
 #rcp-modals .rpl-n{font-size:13px; min-height:1.4em; margin:10px 0 0}
@@ -1183,3 +1202,4 @@ body[data-page="receipt"]:has(#rcp.playing) > .sitefoot{display:none}
 #rcp.playing .pl-stage{min-height:140px}
 #rcp.playing .pl-cap{height:clamp(160px, 28vh, 260px)}
 @media (max-width:700px){ #rcp.playing .pl-stage{min-height:100px} #rcp.playing .pl-cap{height:clamp(150px, 26vh, 200px)} #rcp.playing .pl-ctl{gap:4px} }
+@media (max-width:700px){ #rcp.playing .rx-beta{display:none} #rcp.playing .rx-tabs{border-bottom:0; padding-bottom:0} }
