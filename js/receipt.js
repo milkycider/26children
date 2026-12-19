@@ -3,7 +3,7 @@
    (戦闘の削除だけは管理者)。画面の部品は #rcp(ページ本体)と #rcp-modals(入力・読み込みなどの窓)に作る */
 (function(){
 const ROOT_HTML = "\n\n  <div class=\"rx-card\">\n    <div class=\"row\">\n      <select id=\"bsel\" class=\"bsel\" aria-label=\"戦闘を選ぶ\"></select>\n      <button class=\"rx-btn rx-sm\" id=\"b-new\">＋ 新しい戦闘</button>\n      <button class=\"rx-btn rx-sm\" id=\"b-ren\">名前を変える</button>\n      <span class=\"vw\" role=\"group\" aria-label=\"表示の切り替え\"><button type=\"button\" data-vw=\"list\" class=\"on\">表</button><button type=\"button\" data-vw=\"play\">▶ 再生</button></span>\n      <span class=\"sp\"></span>\n      <button class=\"rx-btn rx-sm\" id=\"b-foe\">敵・NPC</button>\n      <button class=\"rx-btn rx-sm\" id=\"b-sv\">開始時の値</button>\n      <button class=\"rx-btn rx-sm\" id=\"b-rpl\">表記の一括置換</button>\n      <button class=\"rx-btn rx-sm\" id=\"b-face\">顔の位置</button>\n      <button class=\"rx-btn rx-sm\" id=\"b-imp\">読み込み</button>\n      <button class=\"rx-btn rx-sm\" id=\"b-exp\">書き出し</button>\n      <button class=\"rx-btn rx-sm danger\" id=\"b-del\">この戦闘を削除</button>\n    </div>\n    <div class=\"rx-tabs\" id=\"tabs\"></div>\n    <div class=\"flt\" id=\"flt\">\n      <select id=\"f-who\" aria-label=\"行動した人で絞り込み\"></select>\n      <button class=\"rx-chip\" data-fr=\"C\" aria-pressed=\"false\">C のみ</button>\n      <button class=\"rx-chip\" data-fr=\"F\" aria-pressed=\"false\">F のみ</button>\n      <button class=\"rx-chip\" id=\"f-sub\" aria-pressed=\"true\">割り込みも表示</button>\n      <button class=\"rx-chip\" id=\"f-face\" aria-pressed=\"true\">顔を表示</button>\n      <button class=\"rx-chip\" id=\"f-chk\" aria-pressed=\"false\">要確認だけ</button>\n      <input type=\"text\" id=\"f-q\" placeholder=\"行動・対象・備考を検索\" style=\"min-width:180px\">\n      <span class=\"sp\"></span>\n      <span class=\"sum\" id=\"sum\"></span>\n    </div>\n  </div>\n\n  <div class=\"tw rdrag\"><table>\n    <thead><tr><th>#</th><th>DEX</th><th>行動者</th><th>移動</th><th>MP</th><th>行動</th><th>出目</th><th>成否</th><th>対象</th><th>結果・備考</th></tr></thead>\n    <tbody id=\"tb\"></tbody>\n  </table></div>\n  <div class=\"pl\" id=\"pl\" hidden>\n    <div class=\"pl-stage\" id=\"pl-stage\"><svg id=\"pl-svg\" preserveAspectRatio=\"xMidYMid meet\"></svg><div class=\"pl-banner\" id=\"pl-banner\" hidden></div></div>\n    <div class=\"pl-cap\" id=\"pl-cap\"></div>\n    <div class=\"pl-ctl\">\n      <button type=\"button\" class=\"pbtn\" id=\"pl-first\" title=\"このラウンドの最初へ\">⏮</button>\n      <button type=\"button\" class=\"pbtn\" id=\"pl-prev\" title=\"1カウント戻る(←)\">◀</button>\n      <button type=\"button\" class=\"pbtn main\" id=\"pl-play\" title=\"再生・一時停止(スペース)\">▶</button>\n      <button type=\"button\" class=\"pbtn\" id=\"pl-next\" title=\"1カウント進む(→)\">▶▶</button>\n      <input type=\"range\" id=\"pl-bar\" min=\"0\" max=\"0\" value=\"0\" aria-label=\"再生位置\">\n      <span class=\"pl-pos\" id=\"pl-pos\"></span>\n      <select id=\"pl-spd\" aria-label=\"速さ\"><option value=\"4500\">ゆっくり</option><option value=\"2600\" selected>ふつう</option><option value=\"1600\">はやい</option></select>\n      <select id=\"pl-mz\" aria-label=\"マップの大きさ\"><option value=\"\">マップ: 画面に合わせる</option><option value=\"w\">マップ: 横幅いっぱい</option></select>\n      <select id=\"pl-bg\" aria-label=\"背景\"><option value=\"\">背景: 自動</option><option value=\"ship\">背景: 空と甲板</option><option value=\"sea\">背景: 海中の甲板</option><option value=\"village\">背景: 島の村</option><option value=\"field\">背景: 草原</option></select>\n      <label class=\"pl-opt\"><input type=\"checkbox\" id=\"pl-swap\"> 縦横を入れ替え</label>\n    </div>\n  </div>\n  <div class=\"row\" style=\"margin-top:10px\" id=\"addbar\">\n    <button class=\"rx-btn pri\" id=\"b-add\">＋ カウントを記録</button>\n    <span class=\"hint\">1行動 = 1カウント。枠を作ったラウンドは、空いた枠から順に入力できます。行を押すと直せます。</span>\n  </div>\n";
-const MODAL_HTML = "<!-- 1カウントの入力 -->\n<div class=\"ed\" id=\"ed\" hidden><form id=\"edf\" autocomplete=\"off\">\n  <h2 id=\"ed-t\">カウントを記録</h2>\n  <div class=\"g\">\n    <label class=\"c3\">行動者\n      <select id=\"e-who\"></select>\n    </label>\n    <label class=\"c3\" id=\"e-namew\">名前(敵・NPC・イベントなど)\n      <input type=\"text\" id=\"e-name\" list=\"dl-names\" placeholder=\"例: 船員A1 / 砲台2 / イベント\">\n    </label>\n    <label class=\"c2\">DEX<input type=\"text\" id=\"e-dex\" inputmode=\"decimal\" placeholder=\"例: 14.31 / ?\"></label>\n    <label class=\"c2\">移動 前<input type=\"text\" id=\"e-from\" placeholder=\"例: K12\"></label>\n    <label class=\"c2\">移動 後<input type=\"text\" id=\"e-to\" placeholder=\"動かないなら空\"></label>\n    <label class=\"c2\">MP消費<input type=\"number\" id=\"e-mp\" min=\"0\" max=\"99\" inputmode=\"numeric\"></label>\n    <div class=\"c4 tgtw\"><label for=\"e-act\" class=\"hint\">行動</label>\n      <div class=\"tgt-in\"><input type=\"text\" id=\"e-act\" placeholder=\"例: HO：攻撃バフ / 投擲(押すと選べます)\" autocomplete=\"off\"><button type=\"button\" class=\"tgt-tg\" id=\"act-tg\" aria-label=\"行動を選ぶ\" aria-expanded=\"false\">▼</button></div>\n      <div class=\"tgt-pn\" id=\"act-pn\" hidden>\n        <div class=\"tgt-h\" id=\"act-h0\"></div><div class=\"tgt-ch\" id=\"act-ab\"></div>\n        <div class=\"tgt-h\" id=\"act-h1\">この人がよく使う行動</div><div class=\"tgt-ch\" id=\"act-me\"></div>\n        <div class=\"tgt-h\">共通の行動</div><div class=\"tgt-ch\" id=\"act-all\"></div>\n        <div class=\"hint\" style=\"margin-top:6px\">ここにない行動は、そのまま入力してください</div>\n      </div>\n      <span class=\"ab-line\" id=\"ab-line\"></span></div>\n    <label class=\"c2\">出目<input type=\"number\" id=\"e-roll\" min=\"1\" max=\"100\" inputmode=\"numeric\" placeholder=\"1〜100\"></label>\n    <div class=\"c4\"><div class=\"hint\" style=\"margin-bottom:3px\">成否</div>\n      <div class=\"rbs\" id=\"e-res\">\n        <button type=\"button\" class=\"o\" data-r=\"o\">〇</button><button type=\"button\" class=\"x\" data-r=\"x\">✕</button><button type=\"button\" class=\"C\" data-r=\"C\">C</button><button type=\"button\" class=\"F\" data-r=\"F\">F</button><button type=\"button\" class=\"n\" data-r=\"\">なし</button>\n      </div><div class=\"cvs\" id=\"e-cv\" hidden><span class=\"hint\">失敗を成功に:</span><button type=\"button\" data-cv=\"\">なし</button><button type=\"button\" data-cv=\"O\">Ominous</button><button type=\"button\" data-cv=\"S\">Stardust</button></div><div class=\"hint\" id=\"res-hint\"></div></div>\n    <div class=\"c6 tgtw\"><label for=\"e-tgt\" class=\"hint\">対象</label>\n      <div class=\"tgt-in\"><input type=\"text\" id=\"e-tgt\" placeholder=\"例: VI、船員A5(探索者は頭文字。名前で書いても頭文字になります)\" autocomplete=\"off\"><button type=\"button\" class=\"tgt-tg\" id=\"tgt-tg\" aria-label=\"対象を選ぶ\" aria-expanded=\"false\">▼</button></div>\n      <div class=\"tgt-pn\" id=\"tgt-pn\" hidden>\n        <input type=\"text\" id=\"tgt-q\" placeholder=\"名前で絞り込み\">\n        <div class=\"tgt-h\">探索者(頭文字)  …「→」で「I→O」のようにつなげられます <button type=\"button\" class=\"tgt-allb\" id=\"tgt-all\" data-tgt=\"全員\">全員</button></div><div class=\"tgt-ch ini\" id=\"tgt-ho\"></div>\n        <div class=\"tgt-h\" hidden>探索者(名前)</div><div class=\"tgt-ch\" id=\"tgt-pc\" hidden></div>\n        <div class=\"tgt-h\">敵・NPC(この戦闘の一覧)</div><div class=\"tgt-ch\" id=\"tgt-en\"></div>\n        <div class=\"hint\">押すと「、」区切りで足されます。もう一度押すと外れます。ここにない名前は、上の欄に直接書けます。</div>\n      </div></div>\n    <div class=\"c6 fxw\"><div class=\"fx-h\">結果 <span class=\"hint\">… 再生の計算は、ここに入れたものだけを使います</span></div>\n      <div id=\"fx-list\"></div>\n      <div class=\"fx-add\" id=\"fx-add\"><button type=\"button\" class=\"rx-btn rx-sm\" data-fxq=\"dmg\">＋ダメージ</button><button type=\"button\" class=\"rx-btn rx-sm\" data-fxq=\"dodge1\">＋回避成功</button><button type=\"button\" class=\"rx-btn rx-sm\" data-fxq=\"dodge0\">＋回避失敗</button><button type=\"button\" class=\"rx-btn rx-sm\" data-fxq=\"shock\">＋ショック</button><button type=\"button\" class=\"rx-btn rx-sm\" data-fxq=\"hp\">＋HP回復</button><button type=\"button\" class=\"rx-btn rx-sm\" data-fxq=\"san\">＋SAN増減</button><button type=\"button\" class=\"rx-btn rx-sm\" data-fxq=\"arm\">＋装甲付与</button><button type=\"button\" class=\"rx-btn rx-sm\" data-fxq=\"down\">＋戦闘不能</button><button type=\"button\" class=\"rx-btn rx-sm\" data-fxq=\"st\">＋状態</button><button type=\"button\" class=\"rx-btn rx-sm\" data-fxq=\"etc\">＋そのほか</button><button type=\"button\" class=\"rx-btn rx-sm\" id=\"fx-split\" title=\"「全員」の結果を、探索者1人ずつの行に分けます(人によって数字が違うとき)\">全員→1人ずつに</button><button type=\"button\" class=\"rx-btn rx-sm ab\" id=\"fx-autob\" title=\"行動・対象・MP消費から、能力で決まる結果を入れ直します\">能力の結果を自動で入れる</button></div>\n      <div class=\"fx-prev\" id=\"fx-prev\"></div></div>\n    <label class=\"c6\">備考<textarea id=\"e-note\" rows=\"2\" placeholder=\"システムで扱えないことのメモ(ダメージ・回避・SANなどは上の「結果」へ)\"></textarea></label>\n    <label class=\"chk c6\"><input type=\"checkbox\" id=\"e-sub\"> 割り込み・追加行動(前の行動にぶら下げて表示)</label>\n  </div>\n  <div class=\"edact\">\n    <button type=\"submit\" class=\"rx-btn pri\" id=\"e-save\">保存して次へ</button>\n    <button type=\"button\" class=\"rx-btn\" id=\"e-save1\">保存して閉じる</button>\n    <button type=\"button\" class=\"rx-btn\" id=\"e-cancel\">やめる</button>\n    <span class=\"sp\"></span>\n    <button type=\"button\" class=\"rx-btn rx-sm\" id=\"e-up\" title=\"1つ上へ\">↑</button>\n    <button type=\"button\" class=\"rx-btn rx-sm\" id=\"e-down\" title=\"1つ下へ\">↓</button>\n    <button type=\"button\" class=\"rx-btn rx-sm\" id=\"e-ins\" title=\"この行の上に新しいカウントを入れる\">上に挿入</button>\n    <button type=\"button\" class=\"rx-btn rx-sm\" id=\"e-insub\" title=\"この行のすぐ下に、割り込み・追加行動を入れる\">下に割り込み</button>\n    <button type=\"button\" class=\"rx-btn rx-sm danger\" id=\"e-del\">削除</button>\n  </div>\n</form></div>\n\n<!-- 読み込み -->\n<div class=\"ed\" id=\"imp\" hidden><form id=\"impf\" class=\"imp\">\n  <h2>読み込み</h2>\n  <p class=\"hint\">書き出したファイル(.json)を選ぶか、スプレッドシートのレシートを「◆1R」の行から最後まで選んでコピーし、下に貼り付けてください。</p>\n  <div class=\"row\"><input type=\"file\" id=\"imp-file\" accept=\".json,application/json\"></div>\n  <textarea id=\"imp-text\" placeholder=\"ここに貼り付け\"></textarea>\n  <div class=\"row\" style=\"margin-top:8px\"><label class=\"hint\">貼り付けた戦闘の名前 <input type=\"text\" id=\"imp-title\" placeholder=\"例: レシート④(○○)\"></label></div>\n  <div class=\"edact\"><button type=\"submit\" class=\"rx-btn pri\">読み込む</button><button type=\"button\" class=\"rx-btn\" id=\"imp-cancel\">やめる</button><span class=\"hint\" id=\"imp-msg\"></span></div>\n</form></div>\n\n<!-- 能力の説明 -->\n<div class=\"ed\" id=\"ab\" hidden><form onsubmit=\"return false\"><div id=\"ab-body\"></div><div class=\"edact\"><button type=\"button\" class=\"rx-btn pri\" id=\"ab-close\">閉じる</button></div></form></div>\n\n<!-- 顔の位置の調整 -->\n<div class=\"ed\" id=\"fc\" hidden><form id=\"fcf\" onsubmit=\"return false\">\n  <h2>顔の位置</h2>\n  <p class=\"hint\">立ち絵の<b>目と目の間</b>あたりを押してください。「顔の大きさ」は、立ち絵の幅に対する顔の幅です(大きくすると、背景の顔が小さく映ります)。直した値はこの端末に保存されます。</p>\n  <div class=\"row\"><select id=\"fc-ho\"></select><label class=\"hint\">顔の大きさ <input type=\"range\" id=\"fc-w\" min=\"0.06\" max=\"0.8\" step=\"0.01\"></label><span class=\"hint\" id=\"fc-v\"></span></div>\n  <div class=\"fc-wrap\"><div class=\"fc-pic\" id=\"fc-pic\"><img id=\"fc-img\" alt=\"\" referrerpolicy=\"no-referrer\"><span class=\"fc-x\" id=\"fc-x\"></span></div>\n    <div class=\"tw\" style=\"margin:0; max-height:none\"><table><tbody id=\"fc-prev\"></tbody></table></div></div>\n  <div class=\"edact\"><button type=\"button\" class=\"rx-btn pri\" id=\"fc-close\">閉じる</button><button type=\"button\" class=\"rx-btn\" id=\"fc-reset\">このHOを元に戻す</button><span class=\"sp\"></span><button type=\"button\" class=\"rx-btn rx-sm\" id=\"fc-copy\">全員の値をコピー</button></div>\n</form></div>\n\n<!-- 新しいラウンド -->\n<div class=\"ed\" id=\"nr\" hidden><form id=\"nrf\">\n  <h2 id=\"nr-t\">新しいラウンド</h2>\n  <p class=\"hint\">前のラウンドの順番(DEX順の通常行動)で、空の枠を先に作っておけます。移動の「前」には、前のラウンドの位置が入ります。</p>\n  <div class=\"edact\"><button type=\"button\" class=\"rx-btn pri\" id=\"nr-copy\">前のラウンドの順番で枠を作る</button><button type=\"button\" class=\"rx-btn\" id=\"nr-empty\">空のまま始める</button><button type=\"button\" class=\"rx-btn\" id=\"nr-cancel\">やめる</button></div>\n</form></div>\n\n<datalist id=\"dl-names\"></datalist>\n\n<!-- 敵・NPCの一覧 -->\n<div class=\"ed\" id=\"fo\" hidden><form id=\"fo-f\" autocomplete=\"off\" onsubmit=\"return false\">\n  <h2>敵・NPC ― <span id=\"fo-t\"></span></h2>\n  <p class=\"hint\">この戦闘に出てくる敵・NPCです。入力画面の行動者・対象・結果で、ここから選べます。<b>名前を直すと、この戦闘の行すべてに反映</b>されます(ほかと同じ名前にすると1つにまとまります)。行に新しい名前が出てきたら、自動でここに足されます。</p>\n  <div class=\"fo-add\"><input type=\"text\" id=\"fo-new\" placeholder=\"まとめて足す: 船員A1-5 / 砲台1、砲台2 / 船長\"><button type=\"button\" class=\"rx-btn\" id=\"fo-addb\">足す</button></div>\n  <div class=\"tw fo-tw\"><table class=\"fo-tb\"><thead><tr><th>名前</th><th>使っている行</th><th>この戦闘の最後</th><th></th></tr></thead><tbody id=\"fo-body\"></tbody></table></div>\n  <div class=\"edact\"><button type=\"button\" class=\"rx-btn pri\" id=\"fo-close\">閉じる</button><span class=\"sp\"></span><button type=\"button\" class=\"rx-btn rx-sm\" id=\"fo-sort\">名前順に並べる</button></div>\n</form></div>\n\n\n<!-- 開始時の値 -->\n<div class=\"ed\" id=\"sv\" hidden><form id=\"sv-f\" autocomplete=\"off\">\n  <h2 id=\"sv-t\">開始時の値</h2>\n  <p class=\"hint\">この戦闘が始まったときの HP・MP・SAN・装甲です。<b>空欄は満タン扱い</b>(薄い数字が満タンの値)。分かる人の分だけ入れれば大丈夫です。<span id=\"sv-at\"></span></p>\n  <div class=\"tw sv-tw\"><table class=\"sv-tb\"><thead><tr><th>探索者</th><th>HP</th><th>MP</th><th>SAN</th><th>装甲</th></tr></thead><tbody id=\"sv-body\"></tbody></table></div>\n  <div class=\"edact\"><button type=\"submit\" class=\"rx-btn pri\">保存</button><button type=\"button\" class=\"rx-btn\" id=\"sv-cancel\">やめる</button><span class=\"sp\"></span>\n    <button type=\"button\" class=\"rx-btn rx-sm\" id=\"sv-live\">データ一覧の今の値で埋める</button><button type=\"button\" class=\"rx-btn rx-sm\" id=\"sv-clr\">全部空欄にする</button></div>\n</form></div>\n\n\n\n<!-- 表記の一括置換 -->\n<div class=\"ed\" id=\"rpl\" hidden><form id=\"rplf\" autocomplete=\"off\">\n  <h2>表記の一括置換</h2>\n  <p class=\"hint\">書き間違いや呼び方のゆれ(例: 村人 → 村民)を、まとめて置き換えます。文字の一部が同じものも置き換わります。</p>\n  <div class=\"g\">\n    <label class=\"c3\">置き換える前<input type=\"text\" id=\"rpl-a\" placeholder=\"例: 村人\"></label>\n    <label class=\"c3\">置き換えた後<input type=\"text\" id=\"rpl-b\" placeholder=\"例: 村民\"></label>\n    <div class=\"c6\"><div class=\"hint\" style=\"margin-bottom:3px\">置き換える場所</div><div class=\"rpl-ck\">\n      <label class=\"chk\"><input type=\"checkbox\" data-rplf=\"name\" checked> 行動者の名前(敵・NPC)</label>\n      <label class=\"chk\"><input type=\"checkbox\" data-rplf=\"act\" checked> 行動</label>\n      <label class=\"chk\"><input type=\"checkbox\" data-rplf=\"tgt\" checked> 対象</label>\n      <label class=\"chk\"><input type=\"checkbox\" data-rplf=\"note\" checked> 備考</label></div></div>\n    <div class=\"c6\"><div class=\"hint\" style=\"margin-bottom:3px\">範囲</div><div class=\"rpl-ck\">\n      <label class=\"chk\"><input type=\"radio\" name=\"rpl-s\" value=\"cur\" checked> この戦闘だけ</label>\n      <label class=\"chk\"><input type=\"radio\" name=\"rpl-s\" value=\"all\"> すべての戦闘</label></div></div>\n  </div>\n  <p class=\"rpl-n\" id=\"rpl-n\"></p>\n  <div class=\"edact\"><button type=\"submit\" class=\"rx-btn pri\" id=\"rpl-go\" disabled>置き換える</button><button type=\"button\" class=\"rx-btn\" id=\"rpl-cancel\">やめる</button></div>\n</form></div>\n";
+const MODAL_HTML = "<!-- 1カウントの入力 -->\n<div class=\"ed\" id=\"ed\" hidden><form id=\"edf\" autocomplete=\"off\">\n  <h2 id=\"ed-t\">カウントを記録</h2>\n  <div class=\"g\">\n    <label class=\"c3\">行動者\n      <select id=\"e-who\"></select>\n    </label>\n    <label class=\"c3\" id=\"e-namew\">名前(敵・NPC・イベントなど)\n      <input type=\"text\" id=\"e-name\" list=\"dl-names\" placeholder=\"例: 船員A1 / 砲台2 / イベント\">\n    </label>\n    <label class=\"c2\">DEX<input type=\"text\" id=\"e-dex\" inputmode=\"decimal\" placeholder=\"例: 14.31 / ?\"></label>\n    <label class=\"c2\">移動 前<input type=\"text\" id=\"e-from\" placeholder=\"例: K12\"></label>\n    <label class=\"c2\">移動 後<input type=\"text\" id=\"e-to\" placeholder=\"動かないなら空\"></label>\n    <label class=\"c2\">MP消費<input type=\"number\" id=\"e-mp\" min=\"0\" max=\"99\" inputmode=\"numeric\"></label>\n    <div class=\"c4 tgtw\"><label for=\"e-act\" class=\"hint\">行動</label>\n      <div class=\"tgt-in\"><input type=\"text\" id=\"e-act\" placeholder=\"例: HO：攻撃バフ / 投擲(押すと選べます)\" autocomplete=\"off\"><button type=\"button\" class=\"tgt-tg\" id=\"act-tg\" aria-label=\"行動を選ぶ\" aria-expanded=\"false\">▼</button></div>\n      <div class=\"tgt-pn\" id=\"act-pn\" hidden>\n        <div class=\"tgt-h\" id=\"act-h0\"></div><div class=\"tgt-ch\" id=\"act-ab\"></div>\n        <div class=\"tgt-h\" id=\"act-h1\">この人がよく使う行動</div><div class=\"tgt-ch\" id=\"act-me\"></div>\n        <div class=\"tgt-h\">共通の行動</div><div class=\"tgt-ch\" id=\"act-all\"></div>\n        <div class=\"hint\" style=\"margin-top:6px\">ここにない行動は、そのまま入力してください</div>\n      </div>\n      <span class=\"ab-line\" id=\"ab-line\"></span>\n      <div class=\"sanc\" id=\"e-sancw\" hidden><span class=\"hint\">SANcの値</span> 成功時 <input type=\"text\" id=\"e-sanc0\" placeholder=\"0\" autocomplete=\"off\"> / 失敗時 <input type=\"text\" id=\"e-sanc1\" placeholder=\"1d3\" autocomplete=\"off\"></div></div>\n    <label class=\"c2\">出目<input type=\"number\" id=\"e-roll\" min=\"1\" max=\"100\" inputmode=\"numeric\" placeholder=\"1〜100\"></label>\n    <div class=\"c4\"><div class=\"hint\" style=\"margin-bottom:3px\">成否</div>\n      <div class=\"rbs\" id=\"e-res\">\n        <button type=\"button\" class=\"o\" data-r=\"o\">〇</button><button type=\"button\" class=\"x\" data-r=\"x\">✕</button><button type=\"button\" class=\"C\" data-r=\"C\">C</button><button type=\"button\" class=\"F\" data-r=\"F\">F</button><button type=\"button\" class=\"n\" data-r=\"\">なし</button>\n      </div><div class=\"cvs\" id=\"e-cv\" hidden><span class=\"hint\">失敗を成功に:</span><button type=\"button\" data-cv=\"\">なし</button><button type=\"button\" data-cv=\"O\">Ominous</button><button type=\"button\" data-cv=\"S\">Stardust</button></div><div class=\"hint\" id=\"res-hint\"></div></div>\n    <div class=\"c6 tgtw\"><label for=\"e-tgt\" class=\"hint\">対象</label>\n      <div class=\"tgt-in\"><input type=\"text\" id=\"e-tgt\" placeholder=\"例: VI、船員A5(探索者は頭文字。名前で書いても頭文字になります)\" autocomplete=\"off\"><button type=\"button\" class=\"tgt-tg\" id=\"tgt-tg\" aria-label=\"対象を選ぶ\" aria-expanded=\"false\">▼</button></div>\n      <div class=\"tgt-pn\" id=\"tgt-pn\" hidden>\n        <input type=\"text\" id=\"tgt-q\" placeholder=\"名前で絞り込み\">\n        <div class=\"tgt-h\">探索者(頭文字)  …「→」で「I→O」のようにつなげられます <button type=\"button\" class=\"tgt-allb\" id=\"tgt-all\" data-tgt=\"全員\">全員</button></div><div class=\"tgt-ch ini\" id=\"tgt-ho\"></div>\n        <div class=\"tgt-h\" hidden>探索者(名前)</div><div class=\"tgt-ch\" id=\"tgt-pc\" hidden></div>\n        <div class=\"tgt-h\">敵・NPC(この戦闘の一覧)</div><div class=\"tgt-ch\" id=\"tgt-en\"></div>\n        <div class=\"hint\">押すと「、」区切りで足されます。もう一度押すと外れます。ここにない名前は、上の欄に直接書けます。</div>\n      </div></div>\n    <div class=\"c6 fxw\"><div class=\"fx-h\">結果 <span class=\"hint\">… 再生の計算は、ここに入れたものだけを使います</span></div>\n      <div id=\"fx-list\"></div>\n      <div class=\"fx-add\" id=\"fx-add\"><button type=\"button\" class=\"rx-btn rx-sm\" data-fxq=\"dmg\">＋ダメージ</button><button type=\"button\" class=\"rx-btn rx-sm\" data-fxq=\"dodge1\">＋回避成功</button><button type=\"button\" class=\"rx-btn rx-sm\" data-fxq=\"dodge0\">＋回避失敗</button><button type=\"button\" class=\"rx-btn rx-sm\" data-fxq=\"shock\">＋ショック</button><button type=\"button\" class=\"rx-btn rx-sm\" data-fxq=\"hp\">＋HP回復</button><button type=\"button\" class=\"rx-btn rx-sm\" data-fxq=\"san\">＋SAN増減</button><button type=\"button\" class=\"rx-btn rx-sm\" data-fxq=\"arm\">＋装甲付与</button><button type=\"button\" class=\"rx-btn rx-sm\" data-fxq=\"down\">＋戦闘不能</button><button type=\"button\" class=\"rx-btn rx-sm\" data-fxq=\"st\">＋状態</button><button type=\"button\" class=\"rx-btn rx-sm\" data-fxq=\"etc\">＋そのほか</button><button type=\"button\" class=\"rx-btn rx-sm\" id=\"fx-split\" title=\"「全員」の結果を、探索者1人ずつの行に分けます(人によって数字が違うとき)\">全員→1人ずつに</button><button type=\"button\" class=\"rx-btn rx-sm ab\" id=\"fx-autob\" title=\"行動・対象・MP消費から、能力で決まる結果を入れ直します\">能力の結果を自動で入れる</button></div>\n      <div class=\"fx-prev\" id=\"fx-prev\"></div></div>\n    <label class=\"c6\">備考<textarea id=\"e-note\" rows=\"2\" placeholder=\"システムで扱えないことのメモ(ダメージ・回避・SANなどは上の「結果」へ)\"></textarea></label>\n    <label class=\"chk c6\"><input type=\"checkbox\" id=\"e-sub\"> 割り込み・追加行動(前の行動にぶら下げて表示)</label>\n  </div>\n  <div class=\"edact\">\n    <button type=\"submit\" class=\"rx-btn pri\" id=\"e-save\">保存して次へ</button>\n    <button type=\"button\" class=\"rx-btn\" id=\"e-save1\">保存して閉じる</button>\n    <button type=\"button\" class=\"rx-btn\" id=\"e-cancel\">やめる</button>\n    <span class=\"sp\"></span>\n    <button type=\"button\" class=\"rx-btn rx-sm\" id=\"e-up\" title=\"1つ上へ\">↑</button>\n    <button type=\"button\" class=\"rx-btn rx-sm\" id=\"e-down\" title=\"1つ下へ\">↓</button>\n    <button type=\"button\" class=\"rx-btn rx-sm\" id=\"e-ins\" title=\"この行の上に新しいカウントを入れる\">上に挿入</button>\n    <button type=\"button\" class=\"rx-btn rx-sm\" id=\"e-insub\" title=\"この行のすぐ下に、割り込み・追加行動を入れる\">下に割り込み</button>\n    <button type=\"button\" class=\"rx-btn rx-sm danger\" id=\"e-del\">削除</button>\n  </div>\n</form></div>\n\n<!-- 読み込み -->\n<div class=\"ed\" id=\"imp\" hidden><form id=\"impf\" class=\"imp\">\n  <h2>読み込み</h2>\n  <p class=\"hint\">書き出したファイル(.json)を選ぶか、スプレッドシートのレシートを「◆1R」の行から最後まで選んでコピーし、下に貼り付けてください。</p>\n  <div class=\"row\"><input type=\"file\" id=\"imp-file\" accept=\".json,application/json\"></div>\n  <textarea id=\"imp-text\" placeholder=\"ここに貼り付け\"></textarea>\n  <div class=\"row\" style=\"margin-top:8px\"><label class=\"hint\">貼り付けた戦闘の名前 <input type=\"text\" id=\"imp-title\" placeholder=\"例: レシート④(○○)\"></label></div>\n  <div class=\"edact\"><button type=\"submit\" class=\"rx-btn pri\">読み込む</button><button type=\"button\" class=\"rx-btn\" id=\"imp-cancel\">やめる</button><span class=\"hint\" id=\"imp-msg\"></span></div>\n</form></div>\n\n<!-- 能力の説明 -->\n<div class=\"ed\" id=\"ab\" hidden><form onsubmit=\"return false\"><div id=\"ab-body\"></div><div class=\"edact\"><button type=\"button\" class=\"rx-btn pri\" id=\"ab-close\">閉じる</button></div></form></div>\n\n<!-- 顔の位置の調整 -->\n<div class=\"ed\" id=\"fc\" hidden><form id=\"fcf\" onsubmit=\"return false\">\n  <h2>顔の位置</h2>\n  <p class=\"hint\">立ち絵の<b>目と目の間</b>あたりを押してください。「顔の大きさ」は、立ち絵の幅に対する顔の幅です(大きくすると、背景の顔が小さく映ります)。直した値はこの端末に保存されます。</p>\n  <div class=\"row\"><select id=\"fc-ho\"></select><label class=\"hint\">顔の大きさ <input type=\"range\" id=\"fc-w\" min=\"0.06\" max=\"0.8\" step=\"0.01\"></label><span class=\"hint\" id=\"fc-v\"></span></div>\n  <div class=\"fc-wrap\"><div class=\"fc-pic\" id=\"fc-pic\"><img id=\"fc-img\" alt=\"\" referrerpolicy=\"no-referrer\"><span class=\"fc-x\" id=\"fc-x\"></span></div>\n    <div class=\"tw\" style=\"margin:0; max-height:none\"><table><tbody id=\"fc-prev\"></tbody></table></div></div>\n  <div class=\"edact\"><button type=\"button\" class=\"rx-btn pri\" id=\"fc-close\">閉じる</button><button type=\"button\" class=\"rx-btn\" id=\"fc-reset\">このHOを元に戻す</button><span class=\"sp\"></span><button type=\"button\" class=\"rx-btn rx-sm\" id=\"fc-copy\">全員の値をコピー</button></div>\n</form></div>\n\n<!-- 新しいラウンド -->\n<div class=\"ed\" id=\"nr\" hidden><form id=\"nrf\">\n  <h2 id=\"nr-t\">新しいラウンド</h2>\n  <p class=\"hint\">前のラウンドの順番(DEX順の通常行動)で、空の枠を先に作っておけます。移動の「前」には、前のラウンドの位置が入ります。</p>\n  <div class=\"edact\"><button type=\"button\" class=\"rx-btn pri\" id=\"nr-copy\">前のラウンドの順番で枠を作る</button><button type=\"button\" class=\"rx-btn\" id=\"nr-empty\">空のまま始める</button><button type=\"button\" class=\"rx-btn\" id=\"nr-cancel\">やめる</button></div>\n</form></div>\n\n<datalist id=\"dl-names\"></datalist><datalist id=\"dl-dodge\"><option value=\"回避\"><option value=\"水泳\"><option value=\"回避/2\"></datalist>\n\n<!-- 敵・NPCの一覧 -->\n<div class=\"ed\" id=\"fo\" hidden><form id=\"fo-f\" autocomplete=\"off\" onsubmit=\"return false\">\n  <h2>敵・NPC ― <span id=\"fo-t\"></span></h2>\n  <p class=\"hint\">この戦闘に出てくる敵・NPCです。入力画面の行動者・対象・結果で、ここから選べます。<b>名前を直すと、この戦闘の行すべてに反映</b>されます(ほかと同じ名前にすると1つにまとまります)。行に新しい名前が出てきたら、自動でここに足されます。</p>\n  <div class=\"fo-add\"><input type=\"text\" id=\"fo-new\" placeholder=\"まとめて足す: 船員A1-5 / 砲台1、砲台2 / 船長\"><button type=\"button\" class=\"rx-btn\" id=\"fo-addb\">足す</button></div>\n  <div class=\"tw fo-tw\"><table class=\"fo-tb\"><thead><tr><th>名前</th><th>使っている行</th><th>この戦闘の最後</th><th></th></tr></thead><tbody id=\"fo-body\"></tbody></table></div>\n  <div class=\"edact\"><button type=\"button\" class=\"rx-btn pri\" id=\"fo-close\">閉じる</button><span class=\"sp\"></span><button type=\"button\" class=\"rx-btn rx-sm\" id=\"fo-sort\">名前順に並べる</button></div>\n</form></div>\n\n\n<!-- 開始時の値 -->\n<div class=\"ed\" id=\"sv\" hidden><form id=\"sv-f\" autocomplete=\"off\">\n  <h2 id=\"sv-t\">開始時の値</h2>\n  <p class=\"hint\">この戦闘が始まったときの HP・MP・SAN・装甲です。<b>空欄は満タン扱い</b>(薄い数字が満タンの値)。分かる人の分だけ入れれば大丈夫です。<span id=\"sv-at\"></span></p>\n  <div class=\"tw sv-tw\"><table class=\"sv-tb\"><thead><tr><th>探索者</th><th>HP</th><th>MP</th><th>SAN</th><th>装甲</th></tr></thead><tbody id=\"sv-body\"></tbody></table></div>\n  <div class=\"edact\"><button type=\"submit\" class=\"rx-btn pri\">保存</button><button type=\"button\" class=\"rx-btn\" id=\"sv-cancel\">やめる</button><span class=\"sp\"></span>\n    <button type=\"button\" class=\"rx-btn rx-sm\" id=\"sv-live\">データ一覧の今の値で埋める</button><button type=\"button\" class=\"rx-btn rx-sm\" id=\"sv-clr\">全部空欄にする</button></div>\n</form></div>\n\n\n\n<!-- 表記の一括置換 -->\n<div class=\"ed\" id=\"rpl\" hidden><form id=\"rplf\" autocomplete=\"off\">\n  <h2>表記の一括置換</h2>\n  <p class=\"hint\">書き間違いや呼び方のゆれ(例: 村人 → 村民)を、まとめて置き換えます。文字の一部が同じものも置き換わります。</p>\n  <div class=\"g\">\n    <label class=\"c3\">置き換える前<input type=\"text\" id=\"rpl-a\" placeholder=\"例: 村人\"></label>\n    <label class=\"c3\">置き換えた後<input type=\"text\" id=\"rpl-b\" placeholder=\"例: 村民\"></label>\n    <div class=\"c6\"><div class=\"hint\" style=\"margin-bottom:3px\">置き換える場所</div><div class=\"rpl-ck\">\n      <label class=\"chk\"><input type=\"checkbox\" data-rplf=\"name\" checked> 行動者の名前(敵・NPC)</label>\n      <label class=\"chk\"><input type=\"checkbox\" data-rplf=\"act\" checked> 行動</label>\n      <label class=\"chk\"><input type=\"checkbox\" data-rplf=\"tgt\" checked> 対象</label>\n      <label class=\"chk\"><input type=\"checkbox\" data-rplf=\"note\" checked> 備考</label></div></div>\n    <div class=\"c6\"><div class=\"hint\" style=\"margin-bottom:3px\">範囲</div><div class=\"rpl-ck\">\n      <label class=\"chk\"><input type=\"radio\" name=\"rpl-s\" value=\"cur\" checked> この戦闘だけ</label>\n      <label class=\"chk\"><input type=\"radio\" name=\"rpl-s\" value=\"all\"> すべての戦闘</label></div></div>\n  </div>\n  <p class=\"rpl-n\" id=\"rpl-n\"></p>\n  <div class=\"edact\"><button type=\"submit\" class=\"rx-btn pri\" id=\"rpl-go\" disabled>置き換える</button><button type=\"button\" class=\"rx-btn\" id=\"rpl-cancel\">やめる</button></div>\n</form></div>\n";
 { const s = document.createElement("section"); s.id = "rcp"; s.hidden = true; s.innerHTML = ROOT_HTML; document.getElementById("main").after(s);
   const m = document.createElement("div"); m.id = "rcp-modals"; m.innerHTML = MODAL_HTML; document.body.appendChild(m); }
 
@@ -187,11 +187,21 @@ function migShort(bs){
   });
   return n;
 }
+/* 同じ行で、同じ人の「回避失敗」と「ダメージ」が別々なら、回避失敗の行にまとめる */
+function migDodge(bs){
+  let n = 0;
+  bs.forEach(b => b.rounds.forEach(r => r.entries.forEach(e => {
+    const fx = e.fx || [];
+    fx.forEach(f => { if(f.k !== "dodge" || f.v || f.d !== undefined) return; const j = fx.findIndex(g => g.k === "dmg" && g.w === f.w && g.v !== undefined); if(j < 0) return; f.d = fx[j].v; fx.splice(j, 1); n++; });
+  })));
+  return n;
+}
 /* ===== HO10 Joker の能力収集: 「Bash取得」「Vivian(旋風)ゲット」→ 行動「HO：能力収集」、対象 = 取った能力のHO(頭文字) ===== */
 const JK_RE = /(?:能力使用)?[（(]?\s*([A-Za-z]+)\s*(?:[（(][^）)]*[）)])?\s*(?:ゲット|取得|獲得)\s*[）)]?/;
 function migJoker(bs){
   let n = 0;
   bs.forEach(b => b.rounds.forEach(r => r.entries.forEach(e => {
+    if(e.act === "SANc" && !e.sanc && e.note){ const m = /(?:^|[\s　])(\d+|\d*d\d+)\s*\/\s*(\d*d\d+(?:[+]\d+)?|\d+)(?=$|[\s　])/i.exec(e.note.normalize("NFKC")); if(m){ e.sanc = `${m[1]}/${m[2]}`.replace(/D/g, "d"); const v = e.note.normalize("NFKC").replace(m[0], " ").trim(); if(v) e.note = v; else delete e.note; n++; } }
     if(e.ho !== 10 || (e.act && e.act !== "HO" && e.act !== "HO：能力収集")) return;
     if(e.act === "HO：能力収集" && !e.tgt && /^[A-Z]$/.test((e.note || "").trim()) && hoByInit(e.note.trim())){ e.tgt = e.note.trim(); delete e.note; n++; return; }
     const src = [e.tgt || "", e.note || ""].find(x => JK_RE.test(x)); if(!src) return;
@@ -249,7 +259,7 @@ function addHoken(bs = db.battles){
   }));
   return n;
 }
-function normAll(bs = db.battles, hoken = true){ let n = 0; bs.forEach(b => b.rounds.forEach(r => r.entries.forEach(e => { if(e.tgt){ const t = normTgt(e.tgt); if(t !== e.tgt){ e.tgt = t; n++; } } if(!e.act) return; const v = normAct(e.act, e.ho, e); if(v !== e.act){ e.act = v; n++; } }))); return n + migNames(bs) + migShort(bs) + migJoker(bs) + migKabau(bs) + (hoken ? addHoken(bs) : 0) + migFx(bs) + bs.reduce((a, b) => a + foeSync(b), 0); }
+function normAll(bs = db.battles, hoken = true){ let n = 0; bs.forEach(b => b.rounds.forEach(r => r.entries.forEach(e => { if(e.tgt){ const t = normTgt(e.tgt); if(t !== e.tgt){ e.tgt = t; n++; } } if(!e.act) return; const v = normAct(e.act, e.ho, e); if(v !== e.act){ e.act = v; n++; } }))); return n + migNames(bs) + migShort(bs) + migJoker(bs) + migKabau(bs) + (hoken ? addHoken(bs) : 0) + migFx(bs) + migDodge(bs) + bs.reduce((a, b) => a + foeSync(b), 0); }
 
 /* ===================================================================
    結果(fx): 行動の結果を「誰に × 何が × いくつ」で記録する。再生の計算はここだけを見る。
@@ -284,7 +294,7 @@ function fxText(f, withWho = true){
   const sg = v => (v > 0 ? "+" : "") + v, who = withWho ? fxWho(f.w) + " " : "", miss = f.v === undefined || f.v === null || f.v === "";
   switch(f.k){
     case "dmg":   return `${who}ダメージ${miss ? "?" : f.v}`;
-    case "dodge": return `${who}回避${f.v ? "成功" : "失敗"}`;
+    case "dodge": return `${who}${f.s && f.s !== "回避" ? f.s + "で" : ""}回避${f.v ? "成功" : "失敗"}${!f.v && f.d !== undefined && f.d !== null && f.d !== "" ? "→ダメージ" + f.d : ""}`;
     case "shock": return `${who}ショック${f.v ? "成功" : "失敗"}`;
     case "hp": case "mp": case "san": return `${who}${f.k.toUpperCase()}${miss ? "±?" : sg(f.v)}`;
     case "arm":   return `${who}装甲${miss ? "±?" : sg(f.v)}`;
@@ -320,23 +330,24 @@ function simStep(S, e, k){
   const fxs = [];                                                      // 「全員」は1人ずつに(同じ種類の個別の行がある人は、個別を優先)
   (e.fx || []).forEach(f => { if(f.w !== ALL){ fxs.push(f); return; } HO.forEach(h => { const w = h.en[0]; if(!(e.fx || []).some(g => g.w === w && g.k === f.k)) fxs.push({ ...f, w }); }); });
   const shock = {}; fxs.forEach(f => { if(f.k === "shock") shock[fxKey(f.w)] = !!f.v; });
+  /* ダメージ: 軽減(HO4のかばう)→ 装甲 → HP。1回で最大HPの半分以上ならショックロール */
+  const dmg = (w, a, n) => {
+    if(!a){ add(w, "HP-" + n, "dmg"); return; }
+    let d = n;
+    const red = isKabau(e.act) && e.ho === 4 && w === k && e.mp ? Math.min(d, e.mp) : 0; d -= red;
+    const ab = Math.min(a.arm, d); a.arm -= ab; d -= ab;
+    a.hp -= d; a.noKo = false;
+    if(red) add(w, "軽減" + red, "arm"); if(ab) add(w, "装甲-" + ab, "arm"); if(d || !ab) add(w, "HP-" + d, "dmg");
+    if(d > 0 && d * 2 >= a.hpMax){
+      if(shock[w] === false){ if(!a.ko) a.ko = "shock"; add(w, "ショック失敗", "ko"); }
+      else if(shock[w] === undefined) add(w, "ショック?", "warn");
+    }
+  };
   fxs.forEach(f => {
     const w = fxKey(f.w), a = A(w), n = +f.v || 0;
     if(fxMissing(f)) { add(w, fxText(f, false), "warn"); return; }
     switch(f.k){
-      case "dmg": {
-        if(!a){ add(w, "HP-" + n, "dmg"); break; }
-        let d = n;
-        const red = isKabau(e.act) && e.ho === 4 && w === k && e.mp ? Math.min(d, e.mp) : 0; d -= red;   // HO4: 使ったMP分を軽減
-        const ab = Math.min(a.arm, d); a.arm -= ab; d -= ab;                                              // 装甲から先に
-        a.hp -= d; a.noKo = false;
-        if(red) add(w, "軽減" + red, "arm"); if(ab) add(w, "装甲-" + ab, "arm"); if(d || !ab) add(w, "HP-" + d, "dmg");
-        if(d > 0 && d * 2 >= a.hpMax){                                                                     // ショックロール
-          if(shock[w] === false){ if(!a.ko) a.ko = "shock"; add(w, "ショック失敗", "ko"); }
-          else if(shock[w] === undefined) add(w, "ショック?", "warn");
-        }
-        break;
-      }
+      case "dmg": dmg(w, a, n); break;
       case "hp": case "mp": case "san":
         if(!a){ add(w, f.k.toUpperCase() + (n > 0 ? "+" : "") + n, n < 0 ? "dmg" : "heal"); break; }
         a[f.k] = Math.min(f.k === "san" ? 99 : a[f.k + "Max"], a[f.k] + n);
@@ -356,9 +367,12 @@ function simStep(S, e, k){
       }
       case "set":
         if(a && f.s in a) a[f.s] = n; add(w, `${FX_SET[f.s] || f.s}=${n}`, "buff"); break;
-      case "dodge": add(w, f.v ? "回避!" : "回避失敗", f.v ? "miss" : "dmgs"); break;
+      case "dodge":                                                    // 回避(水泳などの技能でも)。失敗ならダメージも
+        add(w, f.v ? "回避!" : `${f.s && f.s !== "回避" ? f.s + " " : ""}回避失敗`, f.v ? "miss" : "dmgs");
+        if(!f.v){ if(f.d !== undefined && f.d !== null && f.d !== "" && !isNaN(f.d)) dmg(w, a, +f.d); else add(w, "ダメージ?", "ask"); }
+        break;
       case "shock":
-        if(!fxs.some(g => g.k === "dmg" && fxKey(g.w) === w) && a && !f.v && !a.ko){ a.ko = "shock"; add(w, "ショック失敗", "ko"); }
+        if(!fxs.some(g => (g.k === "dmg" || g.k === "dodge" && !g.v && g.d) && fxKey(g.w) === w) && a && !f.v && !a.ko){ a.ko = "shock"; add(w, "ショック失敗", "ko"); }
         else if(f.v) add(w, "ショック成功", "buff");
         break;
       case "st": {
@@ -379,6 +393,9 @@ function simStep(S, e, k){
       case "buff": add(w, f.s, "buff"); break;
     }
   });
+  /* 一時的狂気の目安: この行で SAN が5以上減った人(発狂の状態を入れていなければ「発狂?」と知らせる) */
+  { const loss = {}; fxs.forEach(f => { if(f.k === "san" && +f.v < 0) loss[fxKey(f.w)] = (loss[fxKey(f.w)] || 0) - f.v; });
+    Object.entries(loss).forEach(([w, d]) => { if(d >= 5 && S.v[w] && !fxs.some(g => g.k === "st" && /発狂/.test(g.s || "") && fxKey(g.w) === w)) add(w, "発狂?(アイデア)", "ask"); }); }
   /* HP0以下・気絶・MP0 の自動判定 */
   Object.entries(S.v).forEach(([key, a]) => {
     if(a.hp <= 0 && !a.dead){
@@ -392,7 +409,7 @@ function simStep(S, e, k){
   return ev;
 }
 /* 状態の札 */
-function simTag(t){ if(!t) return ""; return t.dead ? "死亡" : t.down ? "戦闘不能" : t.ko ? (t.ko === "mp" ? "気絶(MP0)" : "気絶") : ""; }
+function simTag(t){ if(!t) return ""; return t.dead ? "死亡" : t.down ? "戦闘不能" : t.ko ? (t.ko === "mp" ? "気絶(MP0)" : "気絶") : t.mad ? "発狂" : ""; }
 
 /* ===== 能力で決まる結果を自動で入れる ===== */
 function fxAuto(e){
@@ -686,7 +703,8 @@ function openEd(rn, i, at){
   else { ["e-dex","e-from","e-to","e-mp","e-act","e-roll","e-tgt","e-note"].forEach(id => fill(id, "")); document.getElementById("e-sub").checked = false; edRes = ""; autoFill(); }
   ["e-up","e-down","e-ins","e-insub","e-del"].forEach(id => document.getElementById(id).hidden = i === null);
   edFx = i !== null ? JSON.parse(JSON.stringify(e.fx || [])) : []; edCv = i !== null ? e.cv || "" : "";
-  syncWho(); drawRes(); tgtToggle(false); actToggle(false); cvDraw(); fxDraw();
+  { const sv = (i !== null && e.sanc || "").split("/"); document.getElementById("e-sanc0").value = sv[0] || ""; document.getElementById("e-sanc1").value = sv[1] || ""; }
+  syncWho(); drawRes(); tgtToggle(false); actToggle(false); cvDraw(); fxDraw(); sancShow();
   document.getElementById("ed").hidden = false; kbHint();
   setTimeout(() => (i === null ? document.getElementById("e-act") : document.getElementById("e-who")).focus(), 30);
 }
@@ -723,6 +741,7 @@ function readEd(preview){
   if(e.act) e.act = normAct(e.act, e.ho, e);
   if(e.tgt) e.tgt = normTgt(e.tgt);
   if(e.name) e.name = e.name.normalize("NFKC").trim();
+  if(e.act === "SANc"){ const a = sancVal(document.getElementById("e-sanc0").value), z = sancVal(document.getElementById("e-sanc1").value); if(a || z) e.sanc = `${a || "0"}/${z || "0"}`; }
   e.fx = edFx.filter(f => f.w || f.k).map(f => ({ ...f }));
   if(edCv && (e.res === "x" || e.res === "F")) e.cv = edCv;
   return e;
@@ -1134,8 +1153,8 @@ function plShow(i, anim = true){
     if(!anim) el.style.transition = "none";
     el.style.transform = `translate(${x}px,${y}px)`;
     if(!anim){ el.getBoundingClientRect(); el.style.transition = ""; }
-    el.classList.remove("act", "tg", "dim", "s-ko", "s-down");
-    const sv = (s.va || {})[k] || (s.en || {})[k], tag = simTag(sv); if(tag) el.classList.add(/死亡|戦闘不能/.test(tag) ? "s-down" : "s-ko");
+    el.classList.remove("act", "tg", "dim", "s-ko", "s-down", "s-mad");
+    const sv = (s.va || {})[k] || (s.en || {})[k], tag = simTag(sv); if(tag) el.classList.add(/死亡|戦闘不能/.test(tag) ? "s-down" : tag === "発狂" ? "s-mad" : "s-ko");
   });
   const tg = plTargets(e);
   const me = plTok(s.k); if(me) me.classList.add("act");
@@ -1229,7 +1248,7 @@ function plMid(e, rn, k, side){
   const cv = plConv(e);   /* Ominous(O)・Stardust(S)で失敗が成功に変わった行 */
   const res = !e.res ? "" : cv ? `<div class="bs-res cv ${e.res}"><span class="cv-was">${BS_RES[e.res]}</span><span class="cv-now">成功</span></div><span class="cv-by">${cv}!</span>` : `<div class="bs-res ${e.res}">${BS_RES[e.res]}</div>`;
   const roll = e.roll !== undefined ? `<div class="bs-roll"><span>出目</span><b class="${e.res || ""}${cv ? " cvr" : ""}">${e.roll}</b></div>` : "";
-  const meta = [`${rn}R`, e.mp ? `MP ${e.mp}` : "", (e.from || e.to) ? `移動 ${esc(e.from || "")}${e.to && e.to !== e.from ? "→" + esc(e.to) : ""}` : "", e.tgt ? `対象 ${esc(tgtNames(e.tgt))}` : ""].filter(Boolean).join(" ／ ");
+  const meta = [`${rn}R`, e.sanc ? `SANc ${esc(e.sanc)}` : "", e.mp ? `MP ${e.mp}` : "", (e.from || e.to) ? `移動 ${esc(e.from || "")}${e.to && e.to !== e.from ? "→" + esc(e.to) : ""}` : "", e.tgt ? `対象 ${esc(tgtNames(e.tgt))}` : ""].filter(Boolean).join(" ／ ");
   return `<div class="bs-mid ${side}" style="--c:${m.hex || "#9a4b45"}"><div class="bs-l1"><span class="bs-who">${m.ho ? "HO" + m.ho + " " : ""}${esc(m.name || "")}</span><span class="bs-act">${esc(e.act || "(行動なし)")}</span></div><div class="bs-row">${roll}${res}${e.note ? `<span class="bs-note" title="${esc(e.note)}">${esc(e.note)}</span>` : ""}</div><div class="bs-meta">${meta}</div></div>`;
 }
 function plSubLine(s){
@@ -1262,10 +1281,10 @@ function plLayout(base){
 /* 状態(気絶・戦闘不能・死亡)を、立ち絵の枠に出す */
 function plState(bs, st){
   bs.querySelectorAll(".bs-slot").forEach(sl => {
-    const k = sl.dataset.k; sl.classList.remove("s-ko", "s-down"); const old = sl.querySelector(".bs-state"); if(old) old.remove();
+    const k = sl.dataset.k; sl.classList.remove("s-ko", "s-down", "s-mad"); const old = sl.querySelector(".bs-state"); if(old) old.remove();
     if(!k) return;
     const t = (st.va || {})[k] || (st.en || {})[k], tag = simTag(t); if(!tag) return;
-    sl.classList.add(/死亡|戦闘不能/.test(tag) ? "s-down" : "s-ko");
+    sl.classList.add(/死亡|戦闘不能/.test(tag) ? "s-down" : tag === "発狂" ? "s-mad" : "s-ko");
     sl.insertAdjacentHTML("beforeend", `<div class="bs-state">${tag}</div>`);
   });
 }
@@ -1294,7 +1313,7 @@ function plScene(i){
   });
   /* ふきだしは、いま足された行(割り込みならその行)の分だけ。出す場所は、その人がいる立ち絵 */
   const now = subs.length ? subs[subs.length - 1] : base;
-  const pops = (now.ev || []).filter(x => x.c !== "warn"), at = { l:[], c:[], r:[] };   /* ふきだしは、計算で起きたこと */
+  const pops = (now.ev || []).filter(x => x.c !== "warn" && x.c !== "ask"), at = { l:[], c:[], r:[] };   /* ふきだしは、計算で起きたこと */
   const slotOf = k => ["l", "c", "r"].find(sd => L.slots[sd][0] === k) || ["l", "c", "r"].find(sd => L.slots[sd].includes(k)) || side;
   pops.forEach(x => at[x.who ? slotOf(x.who) : (L.slots.r.length && side === "l" ? "r" : L.slots.l.length && side === "r" ? "l" : side)].push(x));
   /* 同じ場面の続き(割り込みが1つ増えただけ)なら、描き直さずに足すだけ */
@@ -1481,13 +1500,22 @@ function fxWhoOpts(cur){
   if(cur && !seen.has(cur)) grp.push(`<optgroup label="そのほか">${opt(cur)}</optgroup>`);
   return `<option value="">(誰?)</option>` + grp.join("");
 }
+function fxWhoRefresh(){
+  document.querySelectorAll("#fx-list .fxr").forEach(r => { const f = edFx[+r.dataset.i]; if(!f) return;
+    const w = r.querySelector('select[data-p="w"]'); if(w) w.innerHTML = fxWhoOpts(f.w);
+    const g = r.querySelector('select[data-p="f"]'); if(g) g.innerHTML = fxWhoOpts(f.f); });
+}
 function fxValHtml(f){
   const kd = fxKind(f.k), num = (ph) => `<input type="number" data-p="v" value="${f.v ?? ""}" placeholder="${ph}" inputmode="numeric">`;
   const sel = (p, opts, cur) => `<select data-p="${p}">${opts.map(([v, n]) => `<option value="${v}"${String(cur) === String(v) ? " selected" : ""}>${n}</option>`).join("")}</select>`;
   switch(kd.t){
     case "num":  return num("数");
     case "snum": return num("+3 / -2");
-    case "ok":   return sel("v", [[1, "成功"], [0, "失敗"]], f.v ?? 1);
+    case "ok":
+      if(f.k === "dodge") return sel("v", [[1, "成功"], [0, "失敗"]], f.v ?? 1)
+        + `<span class="fx-l">技能</span><input type="text" data-p="s" class="fx-sk" value="${esc(f.s || "")}" placeholder="回避" list="dl-dodge">`
+        + (f.v === 0 ? `<span class="fx-l">ダメージ</span><input type="number" data-p="d" value="${f.d ?? ""}" placeholder="受けた数(軽減前)" inputmode="numeric">` : "");
+      return sel("v", [[1, "成功"], [0, "失敗"]], f.v ?? 1);
     case "stat": return sel("s", [["hp", "HP"], ["mp", "MP"]], f.s || "hp");
     case "copy": return sel("s", [["hp", "HP"], ["mp", "MP"], ["arm", "装甲"]], f.s || "hp") + `<span class="fx-l">元</span><select data-p="f">${fxWhoOpts(f.f)}</select>`;
     case "set":  return sel("s", Object.entries(FX_SET), f.s || "hp") + num("値");
@@ -1536,10 +1564,11 @@ function fxPrev(){
   const line = key => { const a = before[key], z = S.v[key], h = HO.find(x => "ho" + x.ho === key);
     const d = (n, l) => a[n] !== z[n] ? `${l} ${a[n]}→<b>${z[n]}</b>` : `${l} ${z[n]}`;
     return `<div><span class="fxp-n">${esc(h.pc)}</span> ${d("hp", "HP")}/${z.hpMax} ・ ${d("mp", "MP")} ・ ${d("san", "SAN")}${a.arm || z.arm ? " ・ " + d("arm", "装甲") : ""}${simTag(z) ? ` <em>${simTag(z)}</em>` : ""}</div>`; };
-  const warn = ev.filter(x => x.c === "warn");
+  const warn = ev.filter(x => x.c === "warn"), ask = ev.filter(x => x.c === "ask");
   const many = keys.length > 6, shown = many ? keys.slice(0, 4) : keys;   /* 全員などで多いときは、最初の数人だけ */
   box.innerHTML = (keys.length ? `<div class="fxp-h">この行のあと(再生での計算)</div>` + shown.map(line).join("") + (many ? `<div class="hint">…ほか ${keys.length - shown.length}人</div>` : "") : "")
-    + (warn.length ? `<div class="fxp-w">入れ忘れ: ${warn.map(x => esc(fxTok(x.who) ? fxWho(fxTok(x.who)) + " " : "") + esc(x.t)).join("、")}</div>` : "");
+    + (warn.length ? `<div class="fxp-w">入れ忘れ: ${warn.map(x => esc(fxTok(x.who) ? fxWho(fxTok(x.who)) + " " : "") + esc(x.t)).join("、")}</div>` : "")
+    + (ask.length ? `<div class="fxp-a">確認: ${ask.map(x => esc(fxWho(fxTok(x.who))) + " " + esc(x.t)).join("、")} … 発狂したら「状態 / 発狂」を足してください(しなければそのままで大丈夫)</div>` : "");
 }
 function fxBind(){
   const list = document.getElementById("fx-list");
@@ -1548,9 +1577,10 @@ function fxBind(){
     if(p === "x"){ edFx.splice(+row.dataset.i, 1); fxDraw(); return; }
     let v = ev.target.value;
     if(p === "k"){ const nf = fxDefault(v, f.w); if(f.v !== undefined && ["num", "snum"].includes(fxKind(v).t) && ["num", "snum"].includes(fxKind(f.k).t)) nf.v = f.v; edFx[+row.dataset.i] = nf; fxDraw(); return; }
-    if(p === "v"){ if(v === ""){ delete f.v; } else f.v = +v; }
+    if(p === "v" || p === "d"){ if(v === ""){ delete f[p]; } else f[p] = +v; }
     else f[p] = v;
-    if(ev.type === "change"){ fxDraw(); } else { row.classList.toggle("miss", fxMissing(f) || !f.w); fxPrev(); }
+    if(ev.type === "change" && ev.target.tagName === "SELECT" && (p === "v" && f.k === "dodge" || p === "s" && fxKind(f.k).t === "copy")){ if(p === "v" && f.v) delete f.d; fxDraw(); }   // 欄が増減するときだけ描き直す
+    else { row.classList.toggle("miss", fxMissing(f) || !f.w); fxPrev(); }
   };
   list.addEventListener("change", upd); list.addEventListener("input", upd); list.addEventListener("click", ev => { if(ev.target.dataset.p === "x") upd(ev); });
   document.getElementById("fx-add").addEventListener("click", ev => { const q = ev.target.closest("[data-fxq]"); if(q) fxQuick(q.dataset.fxq); });
@@ -1565,7 +1595,10 @@ function fxBind(){
   });
   document.getElementById("e-cv").addEventListener("click", ev => { const c = ev.target.closest("[data-cv]"); if(!c) return; edCv = c.dataset.cv; cvDraw(); fxPrev(); });
   /* 行動・対象・MPが決まったら、能力の結果を自動で入れる(結果が空のときだけ) */
-  ["e-act", "e-tgt", "e-mp"].forEach(id => document.getElementById(id).addEventListener("change", () => { if(!edFx.length){ const a = fxAuto(readEd(true)); if(a.length){ edFx = a; } } fxDraw(); }));
+  ["e-act", "e-tgt", "e-mp"].forEach(id => document.getElementById(id).addEventListener("change", () => {
+    if(!edFx.length){ const a = fxAuto(readEd(true)); if(a.length){ edFx = a; fxDraw(); return; } }
+    fxWhoRefresh(); fxPrev();                                     // 入力中の欄は描き直さない(選択肢だけ入れかえる)
+  }));
   document.getElementById("edf").addEventListener("input", ev => { if(!ev.target.closest("#fx-list")) { clearTimeout(fxPrev._t); fxPrev._t = setTimeout(fxPrev, 150); } });
 }
 function cvDraw(){
@@ -1574,7 +1607,7 @@ function cvDraw(){
 }
 /* 表の「結果」: 小さな札 */
 function fxChips(e){
-  return (e.chk ? `<span class="fxc chk" title="前の書き方から移したときに、読み取れなかった・迷った行です。見直して保存すると消えます">要確認</span>` : "")
+  return (e.sanc ? `<span class="fxc sanc">SANc ${esc(e.sanc)}</span>` : "") + (e.chk ? `<span class="fxc chk" title="前の書き方から移したときに、読み取れなかった・迷った行です。見直して保存すると消えます">要確認</span>` : "")
     + (e.cv ? `<span class="fxc cv">${e.cv === "O" ? "Ominous" : "Stardust"}で成功</span>` : "")
     + (e.fx || []).map(f => `<span class="fxc ${f.k}${fxMissing(f) ? " miss" : ""}">${esc(fxText(f))}</span>`).join("");
 }
@@ -1611,6 +1644,12 @@ document.getElementById("fo-body").addEventListener("click", e => {
   if(e.target.dataset.fo !== "del" || e.target.disabled) return;
   const b = B(), nm = e.target.closest("tr").dataset.n; b.foes = (b.foes || []).filter(f => f.n !== nm); save(); foeOpen();
 });
+
+/* ===== SANcの値(「0/1d3」): 行動が SANc のときだけ欄を出す ===== */
+const sancVal = v => (v || "").normalize("NFKC").replace(/\s+/g, "").replace(/D/g, "d").slice(0, 12);
+function sancShow(){ document.getElementById("e-sancw").hidden = normAct(document.getElementById("e-act").value) !== "SANc"; }
+["input", "change"].forEach(ev => document.getElementById("e-act").addEventListener(ev, sancShow));
+document.getElementById("act-pn").addEventListener("click", () => setTimeout(sancShow));
 
 fxBind();
 

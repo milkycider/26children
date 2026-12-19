@@ -1277,6 +1277,15 @@ body[data-page="receipt"] #rcp{flex:1; min-height:0; display:flex; flex-directio
 #rcp .tgt-allb.on, #rcp-modals .tgt-allb.on{background:#123b4f; color:#fff; border-color:#123b4f}
 #rcp td.tgt .tn.all, #rcp-modals td.tgt .tn.all{font-weight:700; color:#123b4f}
 
+#rcp .sanc, #rcp-modals .sanc{display:flex; align-items:center; gap:4px; flex-wrap:wrap; margin-top:4px; font-size:12px}
+#rcp .sanc input, #rcp-modals .sanc input{width:64px; padding:3px 6px}
+#rcp .fxc.sanc, #rcp-modals .fxc.sanc{background:#efe6fb; color:#6b36ad; font-weight:700}
+#rcp .fxp-a, #rcp-modals .fxp-a{color:#6b36ad}
+#rcp .bs-slot.s-mad .bs-state, #rcp-modals .bs-slot.s-mad .bs-state{background:rgba(107,54,173,.85); top:12%; font-size:14px}
+#rcp #pl-svg .tok.s-mad circle, #rcp-modals #pl-svg .tok.s-mad circle{stroke:#9b59d0; stroke-width:.12}
+
+#rcp .fxr input.fx-sk, #rcp-modals .fxr input.fx-sk{width:70px}
+
 /* 一括置換 */
 #rcp-modals .rpl-ck{display:flex; flex-wrap:wrap; gap:4px 14px}
 #rcp-modals .rpl-n{font-size:13px; min-height:1.4em; margin:10px 0 0}
