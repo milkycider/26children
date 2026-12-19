@@ -1266,6 +1266,13 @@ body[data-page="receipt"] #rcp{flex:1; min-height:0; display:flex; flex-directio
 @keyframes stIn{0%{opacity:0; transform:scale(1.6)} 100%{opacity:1; transform:none}}
 #rcp .bs.go:not(.still) .bs-slot.s-ko .bs-pic img, #rcp-modals .bs.go:not(.still) .bs-slot.s-ko .bs-pic img, #rcp .bs.go:not(.still) .bs-slot.s-down .bs-pic img, #rcp-modals .bs.go:not(.still) .bs-slot.s-down .bs-pic img{transition:filter .5s 1.1s, opacity .5s 1.1s, translate .45s ease}
 
+/* 敵・NPCの一覧 */
+#rcp .fo-add, #rcp-modals .fo-add{display:flex; gap:6px; margin:6px 0}
+#rcp .fo-add input, #rcp-modals .fo-add input{flex:1}
+#rcp .fo-tw, #rcp-modals .fo-tw{max-height:min(55vh,520px)}
+#rcp .fo-tb td, #rcp-modals .fo-tb td{padding:3px 6px} #rcp .fo-tb input, #rcp-modals .fo-tb input{width:100%; min-width:120px} #rcp .fo-tb td.num, #rcp-modals .fo-tb td.num{text-align:center}
+#rcp .tgt-foe, #rcp-modals .tgt-foe{border:1px dashed var(--line); background:none; color:#0f6f93; border-radius:999px; padding:1px 10px; font-size:12px; cursor:pointer}
+
 /* 一括置換 */
 #rcp-modals .rpl-ck{display:flex; flex-wrap:wrap; gap:4px 14px}
 #rcp-modals .rpl-n{font-size:13px; min-height:1.4em; margin:10px 0 0}
