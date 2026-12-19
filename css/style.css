@@ -1219,6 +1219,53 @@ body[data-page="receipt"] #rcp{flex:1; min-height:0; display:flex; flex-directio
 #rcp .bs.still .bs-res.cv, #rcp-modals .bs.still .bs-res.cv, #rcp .bs.still .bs-res.cv > span, #rcp-modals .bs.still .bs-res.cv > span, #rcp .bs.still .cv-by, #rcp-modals .bs.still .cv-by, #rcp .bs.still .cvr, #rcp-modals .bs.still .cvr{animation-delay:0s !important; animation-duration:.01s !important}
 @media (max-width:540px){ #rcp .bs-slot.c .bs-pic:not(.sub1):not(.sub2), #rcp-modals .bs-slot.c .bs-pic:not(.sub1):not(.sub2){left:18%; right:-18%} #rcp .bs-slot.l.dodge .bs-pic img, #rcp-modals .bs-slot.l.dodge .bs-pic img, #rcp .bs-slot.c.dodge .bs-pic img, #rcp-modals .bs-slot.c.dodge .bs-pic img{--dx:-30px} #rcp .bs-slot.r.dodge .bs-pic img, #rcp-modals .bs-slot.r.dodge .bs-pic img{--dx:30px} #rcp .cv-by, #rcp-modals .cv-by{font-size:10px} }
 
+/* マップ「横幅いっぱい」: マップ全体を横幅に合わせ、ページの中を縦にスクロール。操作ボタンは下に固定 */
+#rcp .wrap.mapz, #rcp-modals .wrap.mapz{overflow-y:auto}
+#rcp .pl.mzw, #rcp-modals .pl.mzw{flex:none}
+#rcp .pl.mzw .pl-stage, #rcp-modals .pl.mzw .pl-stage{flex:none; aspect-ratio:var(--ar, 2 / 1); min-height:0}
+#rcp .pl.mzw .pl-ctl, #rcp-modals .pl.mzw .pl-ctl{position:sticky; bottom:0; z-index:6; background:rgba(234,246,250,.96); padding:6px 4px; border-radius:10px; box-shadow:0 -2px 8px rgba(0,0,0,.08)}
+
+/* HUD の装甲(あるときだけ) */
+#rcp .hud-arm, #rcp-modals .hud-arm{font:700 10px/1.3 var(--font-en); color:#e8f1f5; background:rgba(255,255,255,.16); border-radius:4px; padding:0 5px; align-self:flex-start; margin-top:1px}
+#rcp .hud-arm.chg, #rcp-modals .hud-arm.chg{animation:hudFlash .9s}
+
+/* ===== 結果(fx) ===== */
+#rcp .fxw, #rcp-modals .fxw{border:1px solid var(--line); border-radius:10px; padding:8px 10px; background:#f7fbfd}
+#rcp .fx-h, #rcp-modals .fx-h{font-weight:700; font-size:13px; margin-bottom:4px}
+#rcp #fx-list, #rcp-modals #fx-list{display:flex; flex-direction:column; gap:4px}
+#rcp .fxr, #rcp-modals .fxr{display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:3px 4px; border-radius:7px; background:#fff; border:1px solid var(--line)}
+#rcp .fxr.miss, #rcp-modals .fxr.miss{border-color:#e3a59a; background:#fff6f4}
+#rcp .fxr select, #rcp-modals .fxr select, #rcp .fxr input, #rcp-modals .fxr input{font-size:13px; padding:3px 4px; height:auto}
+#rcp .fxr input[type=number], #rcp-modals .fxr input[type=number]{width:80px} #rcp .fxr input[type=text], #rcp-modals .fxr input[type=text]{width:140px}
+#rcp .fx-x, #rcp-modals .fx-x{border:0; background:none; color:#a55; font-size:16px; cursor:pointer; padding:0 6px}
+#rcp .fx-l, #rcp-modals .fx-l{font-size:11px; color:var(--muted)}
+#rcp .fx-d, #rcp-modals .fx-d{flex-basis:100%; font-size:11px; color:var(--muted); padding-left:2px}
+#rcp .fx-add, #rcp-modals .fx-add{display:flex; flex-wrap:wrap; gap:4px; margin-top:6px}
+#rcp .fx-add .rx-btn.ab, #rcp-modals .fx-add .rx-btn.ab{border-color:var(--accent); color:#0f6f93; font-weight:700}
+#rcp .fx-prev, #rcp-modals .fx-prev{margin-top:6px; font-size:12px; line-height:1.6; color:#123b4f}
+#rcp .fx-prev:empty, #rcp-modals .fx-prev:empty{display:none}
+#rcp .fxp-h, #rcp-modals .fxp-h{font-size:11px; color:var(--muted)} #rcp .fxp-n, #rcp-modals .fxp-n{font-weight:700} #rcp .fx-prev em, #rcp-modals .fx-prev em{font-style:normal; color:#c0392b; font-weight:700} #rcp .fxp-w, #rcp-modals .fxp-w{color:#b5452f}
+#rcp .cvs, #rcp-modals .cvs{display:flex; gap:4px; align-items:center; margin-top:4px; flex-wrap:wrap}
+#rcp .cvs button, #rcp-modals .cvs button{font-size:12px; border:1px solid var(--line); background:#fff; border-radius:999px; padding:1px 9px; cursor:pointer}
+#rcp .cvs button.on, #rcp-modals .cvs button.on{background:#c98a00; border-color:#c98a00; color:#fff; font-weight:700}
+#rcp .fxc, #rcp-modals .fxc{display:inline-block; font-size:11px; line-height:1.5; padding:0 6px; margin:1px 3px 1px 0; border-radius:5px; background:#eef4f7; color:#123b4f; white-space:nowrap}
+#rcp .fxc.dmg, #rcp-modals .fxc.dmg{background:#fde7e4; color:#a8322a} #rcp .fxc.hp, #rcp-modals .fxc.hp, #rcp .fxc.dbl, #rcp-modals .fxc.dbl{background:#e3f6ea; color:#167a45} #rcp .fxc.mp, #rcp-modals .fxc.mp{background:#e5effd; color:#245fa8} #rcp .fxc.san, #rcp-modals .fxc.san{background:#efe6fb; color:#6b36ad}
+#rcp .fxc.arm, #rcp-modals .fxc.arm{background:#e9eef0; color:#4f6470} #rcp .fxc.st, #rcp-modals .fxc.st{background:#3b4a52; color:#fff} #rcp .fxc.dodge, #rcp-modals .fxc.dodge, #rcp .fxc.shock, #rcp-modals .fxc.shock{background:#fff; border:1px solid var(--line)}
+#rcp .fxc.cv, #rcp-modals .fxc.cv{background:#fff4d6; color:#8a5d00} #rcp .fxc.chk, #rcp-modals .fxc.chk{background:#d6453d; color:#fff; font-weight:700} #rcp .fxc.miss, #rcp-modals .fxc.miss{outline:1px dashed #d6453d}
+#rcp td.note .nt, #rcp-modals td.note .nt{color:#3b4a52}
+#rcp tr.chkr td, #rcp-modals tr.chkr td{background:#fff6f4}
+/* 状態: 気絶は暗く、戦闘不能・死亡はさらに薄く */
+#rcp .bs-slot.s-ko .bs-pic img, #rcp-modals .bs-slot.s-ko .bs-pic img{filter:grayscale(.7) brightness(.75)}
+#rcp .bs-slot.s-down .bs-pic img, #rcp-modals .bs-slot.s-down .bs-pic img{filter:grayscale(1) brightness(.6); opacity:.55}
+#rcp .bs-state, #rcp-modals .bs-state{position:absolute; left:50%; top:46%; translate:-50% 0; z-index:5; font:900 18px/1 var(--font-en); color:#fff; background:rgba(60,20,20,.82); border:2px solid #fff; border-radius:8px; padding:4px 10px; letter-spacing:.05em; white-space:nowrap}
+#rcp .bs-slot.s-ko .bs-state, #rcp-modals .bs-slot.s-ko .bs-state{background:rgba(40,50,70,.82)}
+#rcp #pl-svg .tok.s-ko, #rcp-modals #pl-svg .tok.s-ko{opacity:.55} #rcp #pl-svg .tok.s-down, #rcp-modals #pl-svg .tok.s-down{opacity:.28; filter:grayscale(1)}
+#rcp .bs-pop.ko, #rcp-modals .bs-pop.ko{color:#b5452f} #rcp .bs-pop.dmgs, #rcp-modals .bs-pop.dmgs{color:#7b8a93; font-size:17px}
+
+#rcp .bs.go:not(.still) .bs-state, #rcp-modals .bs.go:not(.still) .bs-state{animation:stIn .4s 1.1s both}
+@keyframes stIn{0%{opacity:0; transform:scale(1.6)} 100%{opacity:1; transform:none}}
+#rcp .bs.go:not(.still) .bs-slot.s-ko .bs-pic img, #rcp-modals .bs.go:not(.still) .bs-slot.s-ko .bs-pic img, #rcp .bs.go:not(.still) .bs-slot.s-down .bs-pic img, #rcp-modals .bs.go:not(.still) .bs-slot.s-down .bs-pic img{transition:filter .5s 1.1s, opacity .5s 1.1s, translate .45s ease}
+
 /* 一括置換 */
 #rcp-modals .rpl-ck{display:flex; flex-wrap:wrap; gap:4px 14px}
 #rcp-modals .rpl-n{font-size:13px; min-height:1.4em; margin:10px 0 0}
@@ -1232,3 +1279,4 @@ body[data-page="receipt"]:has(#rcp.playing) > .sitefoot{display:none}
 #rcp.playing .pl-cap{height:clamp(160px, 28vh, 260px)}
 @media (max-width:700px){ #rcp.playing .pl-stage{min-height:100px} #rcp.playing .pl-cap{height:clamp(150px, 26vh, 200px)} #rcp.playing .pl-ctl{gap:4px} }
 @media (max-width:700px){ #rcp.playing .rx-beta{display:none} #rcp.playing .rx-tabs{border-bottom:0; padding-bottom:0} }
+#rcp.mapz{overflow-y:auto}   /* マップ「横幅いっぱい」のときは、レシートの中を縦にスクロール */
