@@ -72,6 +72,40 @@ function normAct(act, ho, e = {}){
 }
 /* 「Oで成功」「Ominousで成功」と書いてある行のすぐ下に、HO15の「保険適用」を割り込みで入れる(もう入っていれば何もしない) */
 const O_HIT = /(?:Ominous|(?:^|[^A-Za-z])O)で成功/;
+/* ===== かばう =====
+   レシートの正しい形: 庇った人の行を1つ作る(割り込み)。行動「かばう」(HO4は「HO：かばう」)、対象 = 庇われた人、
+   成否 = かばうの判定、備考「ダメージ：N」= 庇った人が受けたダメージ。攻撃した人の行には、ダメージを書かない(庇うのに失敗したときは今まで通り)。
+   古い書き方(攻撃の行の備考に「砲台サポート2が庇う」「サポート2かばう成功→ダメージ7」)は、読み込み時にこの形へ直す */
+const isKabau = a => /^(HO：)?かばう/.test(a || "");
+const KB_RE = /(?:^|[\s　])([^\s　→]+?)が?(?:庇う|かばう)(成功|失敗)?(?:\s*→\s*ダメージ\s*[：:]?\s*(\d+)\s*点?)?([^]*)$/;
+function migKabau(bs = db.battles){
+  let n = 0;
+  bs.forEach(b => {
+    const names = new Set(); b.rounds.forEach(r => r.entries.forEach(e => { if(e.name) names.add(e.name); }));
+    const who = w => { const h = hoByName(w) || (/^[A-Z]$/.test(w) && hoByInit(w)); if(h) return { ho:h.ho }; if(names.has(w)) return { name:w }; const m = [...names].filter(x => x.endsWith(w)); return m.length === 1 ? { name:m[0] } : null; };
+    b.rounds.forEach(r => {
+      for(let i = 0; i < r.entries.length; i++){
+        const e = r.entries[i]; if(isKabau(e.act) || !e.note) continue;
+        const m = KB_RE.exec(e.note); if(!m) continue;
+        const pr = who(m[1]); if(!pr) continue;                // 誰が庇ったか分からないもの(「庇う失敗」だけ等)はそのまま
+        const ok = m[2] !== "失敗";
+        let note = e.note.slice(0, m.index).trim(), dmg = m[3] ? +m[3] : null;
+        if(ok && dmg === null){                                  // 「2点」「ダメージ：7点」は庇った人が受けた分
+          const d = /(?:ダメージ\s*[：:]?\s*(\d+)\s*点?|(?:^|[\s　])(\d+)\s*点)/.exec(note);
+          if(d){ dmg = +(d[1] || d[2]); note = (note.slice(0, d.index) + " " + note.slice(d.index + d[0].length)).replace(/[\s　]+/g, " ").trim(); }
+        }
+        const x = { ...pr, act:pr.ho === 4 ? "HO：かばう" : "かばう", res:ok ? "o" : "x", sub:true };
+        const tg = e.tgt && tgtSplit(e.tgt)[0]; if(tg) x.tgt = tg;
+        const rest = [dmg !== null ? `ダメージ：${dmg}` : "", (m[4] || "").trim()].filter(Boolean).join(" ");
+        if(rest) x.note = rest;
+        if(note) e.note = note; else delete e.note;
+        let j = i + 1; while(j < r.entries.length && r.entries[j].sub) j++;   // 攻撃の行にぶら下がる割り込みの後ろへ
+        r.entries.splice(j, 0, x); n++;
+      }
+    });
+  });
+  return n;
+}
 function addHoken(bs = db.battles){
   let n = 0;
   bs.forEach(b => b.rounds.forEach(r => {
@@ -88,10 +122,11 @@ function addHoken(bs = db.battles){
   }));
   return n;
 }
-function normAll(bs = db.battles, hoken = true){ let n = 0; bs.forEach(b => b.rounds.forEach(r => r.entries.forEach(e => { if(e.tgt){ const t = normTgt(e.tgt); if(t !== e.tgt){ e.tgt = t; n++; } } if(!e.act) return; const v = normAct(e.act, e.ho, e); if(v !== e.act){ e.act = v; n++; } }))); return n + (hoken ? addHoken(bs) : 0); }
+function normAll(bs = db.battles, hoken = true){ let n = 0; bs.forEach(b => b.rounds.forEach(r => r.entries.forEach(e => { if(e.tgt){ const t = normTgt(e.tgt); if(t !== e.tgt){ e.tgt = t; n++; } } if(!e.act) return; const v = normAct(e.act, e.ho, e); if(v !== e.act){ e.act = v; n++; } }))); return n + migKabau(bs) + (hoken ? addHoken(bs) : 0); }
 /* 対象の探索者は頭文字にそろえる(「Xenon」「kay」「HO9」と書いても頭文字に。続く頭文字は「XK」のように1つにまとめる)。
    再生の画面では、頭文字を探索者名に戻して表示する */
-function hoByName(t){ const s = t.trim().toLowerCase(), n = s.replace(/\s/g, ""); return HO.find(h => h.pc.toLowerCase() === s || "ho" + h.ho === n); }
+const PC_TYPO = { key:"kay" };                                // レシートに残っていた打ち間違い
+function hoByName(t){ let s = t.trim().toLowerCase(); s = PC_TYPO[s] || s; const n = s.replace(/\s/g, ""); return HO.find(h => h.pc.toLowerCase() === s || "ho" + h.ho === n); }
 function normTgt(v){
   if(!v) return v;
   const out = [];
@@ -284,7 +319,7 @@ function openEd(rn, i, at){
   else { ["e-dex","e-from","e-to","e-mp","e-act","e-roll","e-tgt","e-note"].forEach(id => fill(id, "")); document.getElementById("e-sub").checked = false; edRes = ""; autoFill(); }
   ["e-up","e-down","e-ins","e-insub","e-del"].forEach(id => document.getElementById(id).hidden = i === null);
   syncWho(); drawRes(); tgtToggle(false); actToggle(false);
-  document.getElementById("ed").hidden = false;
+  document.getElementById("ed").hidden = false; kbHint();
   setTimeout(() => (i === null ? document.getElementById("e-act") : document.getElementById("e-who")).focus(), 30);
 }
 function curKey(){ const v = document.getElementById("e-who").value; return v === "free" ? "n:" + document.getElementById("e-name").value.trim() : v; }
@@ -374,6 +409,12 @@ document.getElementById("tgt-tg").addEventListener("click", () => tgtToggle());
 document.getElementById("act-tg").addEventListener("click", () => { actToggle(); if(!document.getElementById("act-pn").hidden) tgtToggle(false); });
 document.getElementById("e-act").addEventListener("click", () => { if(document.getElementById("act-pn").hidden){ actToggle(true); tgtToggle(false); } });
 document.getElementById("e-act").addEventListener("input", () => { if(!document.getElementById("act-pn").hidden) actDraw(); });
+/* かばうの行: 対象 = 庇われた人、備考 = 庇った人が受けたダメージ(書き方の案内を出す) */
+function kbHint(){ const k = isKabau(document.getElementById("e-act").value.trim()), n = document.getElementById("e-note"), t = document.getElementById("e-tgt");
+  n.placeholder = k ? "庇った人(この行の人)が受けたダメージ: 例「ダメージ：5」" : "ダメージ・回避・SAN・割り込みなど、自由に";
+  t.placeholder = k ? "庇われた人(例: K、砲台2)" : "例: VI、船員A5(探索者は頭文字。名前で書いても頭文字になります)"; }
+["input", "change"].forEach(ev => document.getElementById("e-act").addEventListener(ev, kbHint));
+document.getElementById("act-pn").addEventListener("click", () => setTimeout(kbHint));
 document.getElementById("act-pn").addEventListener("click", e => {
   const c = e.target.closest("[data-act]"); if(!c) return;
   document.getElementById("e-act").value = c.dataset.act; actToggle(false);
@@ -754,9 +795,12 @@ function plPops(e, actor, tgs){
   if(/回復|応急|医学|CBRB/.test(act) && !/MP回復/.test(act)){
     const hv = /(\d+)\s*点|回復量\s*\+?\s*(\d+)/.exec(note);
     (tg.length ? tg : [actor]).forEach(k => add(k, hv ? "HP+" + (hv[1] || hv[2]) : "HP回復", "heal"));
+  } else if(dmg !== null && isKabau(act)){
+    add(actor, "HP-" + dmg, "dmg");                            // かばう: 受けたのは庇った人
   } else if(dmg !== null && ok){
     add(tg[0] || null, "HP-" + dmg, "dmg");
   }
+  if(isKabau(act) && ok) add(actor, "かばう!", "buff");
   if(/MP回復/.test(act) && ok){ const hv = /回復量\s*\+?\s*(\d+)/.exec(note); (tg.length ? tg : [actor]).forEach(k => add(k, hv ? "MP+" + hv[1] : "MP回復", "mp")); }
   if(/装甲付与|HO：装甲$/.test(act) && ok) (tg.length ? tg : [actor]).forEach(k => add(k, "装甲+3", "arm"));
   const am = /装甲\s*([+-]\s*\d+)/.exec(note); if(am) add(tg[0] || actor, "装甲" + am[1].replace(/\s/g, ""), "arm");
@@ -828,13 +872,21 @@ function plScene(i){
   plBg();
   const p = plParent(i), base = pl.steps[p], subs = p === i ? [] : pl.steps.slice(p + 1, i + 1);
   const e = base.e, L = plLayout(base), side = L.ally ? "l" : "r";
+  let kbNew = false;
+  subs.forEach(sb => {
+    if(!isKabau(sb.e.act) || !okRes(sb.e)) return;
+    const pt = plTargets(sb.e)[0], sd = ["l", "c", "r"].find(x => L.slots[x].includes(pt)) || (isAlly(sb.k) === L.ally ? "c" : L.ally ? "r" : "l");
+    ["l", "c", "r"].forEach(x => { L.slots[x] = L.slots[x].filter(k => k !== sb.k); });
+    L.slots[sd].unshift(sb.k);
+    if(sb === subs[subs.length - 1]) kbNew = true;
+  });
   /* ふきだしは、いま足された行(割り込みならその行)の分だけ。出す場所は、その人がいる立ち絵 */
   const now = subs.length ? subs[subs.length - 1] : base;
   const pops = plPops(now.e, now.k, plTargets(now.e)), at = { l:[], c:[], r:[] };
   const slotOf = k => ["l", "c", "r"].find(sd => L.slots[sd][0] === k) || ["l", "c", "r"].find(sd => L.slots[sd].includes(k)) || side;
   pops.forEach(x => at[x.who ? slotOf(x.who) : (L.slots.r.length && side === "l" ? "r" : L.slots.l.length && side === "r" ? "l" : side)].push(x));
   /* 同じ場面の続き(割り込みが1つ増えただけ)なら、描き直さずに足すだけ */
-  if(pl.scene && pl.scene.p === p && pl.scene.n === subs.length - 1 && subs.length){
+  if(pl.scene && pl.scene.p === p && pl.scene.n === subs.length - 1 && subs.length && !kbNew){
     const bs = cap.firstElementChild;
     bs.querySelector(".bs-subs").insertAdjacentHTML("afterbegin", plSubLine(now));
     ["l", "c", "r"].forEach(sd => { const el = bs.querySelector(`.bs-slot.${sd} .bs-pops`); if(el) el.innerHTML = plPopHtml(at[sd], .45); });
