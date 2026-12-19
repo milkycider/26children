@@ -1273,6 +1273,10 @@ body[data-page="receipt"] #rcp{flex:1; min-height:0; display:flex; flex-directio
 #rcp .fo-tb td, #rcp-modals .fo-tb td{padding:3px 6px} #rcp .fo-tb input, #rcp-modals .fo-tb input{width:100%; min-width:120px} #rcp .fo-tb td.num, #rcp-modals .fo-tb td.num{text-align:center}
 #rcp .tgt-foe, #rcp-modals .tgt-foe{border:1px dashed var(--line); background:none; color:#0f6f93; border-radius:999px; padding:1px 10px; font-size:12px; cursor:pointer}
 
+#rcp .tgt-allb, #rcp-modals .tgt-allb{margin-left:6px; border:1px solid var(--line); background:#fff; border-radius:999px; padding:0 10px; font-size:12px; cursor:pointer}
+#rcp .tgt-allb.on, #rcp-modals .tgt-allb.on{background:#123b4f; color:#fff; border-color:#123b4f}
+#rcp td.tgt .tn.all, #rcp-modals td.tgt .tn.all{font-weight:700; color:#123b4f}
+
 /* 一括置換 */
 #rcp-modals .rpl-ck{display:flex; flex-wrap:wrap; gap:4px 14px}
 #rcp-modals .rpl-n{font-size:13px; min-height:1.4em; margin:10px 0 0}

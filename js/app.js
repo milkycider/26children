@@ -1,3 +1,17 @@
+/* 外側を押すと閉じる画面の誤動作よけ: 中(入力欄など)で押し始めて外で離した(文字を選択した)ときは、
+   外側のクリックとして扱わない */
+(() => {
+  let downT = null;
+  const isBackdrop = el => el && el.nodeType === 1 && (el.id === "overlay" || el.id === "info-ov" || el.id === "lb" || el.classList.contains("ed"));
+  const inField = el => el && el.closest && el.closest("input, textarea, select, [contenteditable]");
+  window.addEventListener("pointerdown", e => { downT = e.target; }, true);
+  window.addEventListener("click", e => {
+    const t = e.target, d = downT; downT = null;
+    if(!d || d === t) return;
+    if(isBackdrop(t) || inField(d) && !inField(t)){ e.stopImmediatePropagation(); e.stopPropagation(); }
+  }, true);
+})();
+
 "use strict";
 /* ポータルの動作。データは data.js、文章は content.js にある */
 /* ===== 可変データ(SAN・不定の開始SAN・発狂中) =====
@@ -647,7 +661,7 @@ function loadEmoji(){
   if(rxAll) return Promise.resolve(rxAll);
   if(rxLoading) return rxLoading;
   rxLoading = new Promise(res => {
-    const sc = document.createElement("script"); sc.src = "js/emoji.js?v=20261220-10";
+    const sc = document.createElement("script"); sc.src = "js/emoji.js?v=20261220-12";
     sc.onload = () => {
       rxAll = (window.RX_ALL || []).map(g => ({ n:g.n, list:g.l.split("\n").map(line => { const i = line.indexOf("|"); return { e:line.slice(0, i), k:kana(line.slice(i + 1)) }; }) }));
       res(rxAll);
