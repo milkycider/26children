@@ -1306,6 +1306,17 @@ body[data-page="receipt"] #rcp{flex:1; min-height:0; display:flex; flex-directio
 #rcp .lnkb, #rcp-modals .lnkb{border:0; background:none; color:#0f6f93; cursor:pointer; font-size:12px; padding:0}
 #rcp td.roll .pre, #rcp-modals td.roll .pre{display:block; font-size:10px; color:#4f6470; white-space:nowrap} #rcp td.roll .pre.ng, #rcp-modals td.roll .pre.ng{color:#a8322a}
 
+#rcp tr.subr.l2 td.who, #rcp-modals tr.subr.l2 td.who{padding-left:46px}
+#rcp tr.subr.l2 td.who::before, #rcp-modals tr.subr.l2 td.who::before{content:"↳↳ "}
+#rcp tr.subr.l3 td.who, #rcp-modals tr.subr.l3 td.who{padding-left:66px}
+#rcp tr.subr.l3 td.who::before, #rcp-modals tr.subr.l3 td.who::before{content:"↳↳↳ "}
+#rcp tr.subr.l2 td, #rcp-modals tr.subr.l2 td{background:#f7fbfd}
+#rcp .chk2, #rcp-modals .chk2{margin-left:10px; font-size:12px; color:var(--muted)}
+#rcp .bs-subl.l2, #rcp-modals .bs-subl.l2{margin-left:14px}
+
+#rcp td.res, #rcp-modals td.res{white-space:nowrap}
+#rcp td.note.ng .fxc, #rcp-modals td.note.ng .fxc{opacity:.45; text-decoration:line-through}
+
 /* 一括置換 */
 #rcp-modals .rpl-ck{display:flex; flex-wrap:wrap; gap:4px 14px}
 #rcp-modals .rpl-n{font-size:13px; min-height:1.4em; margin:10px 0 0}
