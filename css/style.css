@@ -1286,6 +1286,19 @@ body[data-page="receipt"] #rcp{flex:1; min-height:0; display:flex; flex-directio
 
 #rcp .fxr input.fx-sk, #rcp-modals .fxr input.fx-sk{width:70px}
 
+#rcp .fxr.grp, #rcp-modals .fxr.grp{background:#f4f9ff}
+#rcp .fx-sp, #rcp-modals .fx-sp{border:1px dashed var(--accent); background:#fff; color:#0f6f93; border-radius:999px; padding:1px 9px; font-size:12px; cursor:pointer}
+#rcp .fxr .fx-dd, #rcp-modals .fxr .fx-dd, #rcp .fxr .fx-idea, #rcp-modals .fxr .fx-idea{display:inline-flex; align-items:center; gap:4px}
+#rcp .fxr .fx-dd[hidden], #rcp-modals .fxr .fx-dd[hidden], #rcp .fxr .fx-idea[hidden], #rcp-modals .fxr .fx-idea[hidden]{display:none}
+#rcp .fx-idea select, #rcp-modals .fx-idea select{border-color:#9b59d0}
+#rcp #e-cvto, #rcp-modals #e-cvto{display:inline-flex; gap:4px; align-items:center}
+#rcp #e-cvto[hidden], #rcp-modals #e-cvto[hidden]{display:none}
+#rcp #e-cvto button.on, #rcp-modals #e-cvto button.on{background:#1a7f4b; border-color:#1a7f4b; color:#fff}
+#rcp td.res .rb.was, #rcp-modals td.res .rb.was{opacity:.55; text-decoration:line-through}
+#rcp td.res .ar, #rcp-modals td.res .ar{margin:0 2px; color:var(--muted)}
+#rcp .radj, #rcp-modals .radj{color:#c98a00; font-weight:700; margin-left:2px}
+#rcp .bs-roll .radj, #rcp-modals .bs-roll .radj{font-size:.8em}
+
 /* 一括置換 */
 #rcp-modals .rpl-ck{display:flex; flex-wrap:wrap; gap:4px 14px}
 #rcp-modals .rpl-n{font-size:13px; min-height:1.4em; margin:10px 0 0}
