@@ -1817,7 +1817,7 @@ function plHud(st, anim){
     const ar = h.querySelector(".hud-arm"), av = a.arm || 0, bv = b ? b.arm || 0 : av;   /* 装甲(あるときだけ) */
     if(ar){ const sk = SV_STK[+(h.dataset.k || "").slice(2)], skn = a.stk || 0; const put = v => { ar.hidden = !v && !(sk && skn); ar.textContent = [v ? `装甲 ${v}` : "", sk && skn ? `${sk} ${skn}` : "", a.tr ? "宝物" : "", a.kj ? "机上" : "", a.zb === 1 ? "ゾンビ" : "", Object.keys(a.unk || {}).length ? "?推定" : ""].filter(Boolean).join(" ・ "); ar.hidden = !ar.textContent; }; put(bv); clearTimeout(ar._t); if(bv !== av) ar._t = setTimeout(() => { put(av); ar.classList.remove("chg"); void ar.offsetWidth; ar.classList.add("chg"); }, 750); else put(av); }
     h.querySelectorAll(".hud-r").forEach(r => {
-      const x = r.dataset.s, to = a[x], from = b ? b[x] : to, max = x === "san" ? 99 : mx[x], n = r.querySelector(".hud-n"), bar = r.querySelector("i");
+      const x = r.dataset.s, to = a[x], from = b ? b[x] : to, max = x === "san" ? 99 : a[x + "Max"] || mx[x], n = r.querySelector(".hud-n"), bar = r.querySelector("i");
       const pct = v => Math.max(0, Math.min(100, v / max * 100)) + "%";
       r.classList.remove("dn", "up");
       if(from === to || !anim){ n.textContent = to; bar.style.transition = "none"; bar.style.width = pct(to); return; }
