@@ -1640,7 +1640,8 @@ function plBuild(){
   let r0 = 99, r1 = 0, c0 = 99, c1 = 0;
   const sp = new Set(), big = {}, grow = p => { r0 = Math.min(r0, p.r); r1 = Math.max(r1, p.r + (p.h || 1) - 1); c0 = Math.min(c0, p.c); c1 = Math.max(c1, p.c + (p.w || 1) - 1); };
   b.rounds.forEach(r => r.entries.forEach(e => {
-    if(isBlank(e)) return;
+    if(isBlank(e) && !e.from && !e.to) return;                        /* まだ記録していない枠でも、位置があればコマを出す */
+    if(!e.ho && !e.name) return;
     const k = whoKey(e);
     if(!meta[k]) meta[k] = e.ho ? { ho:e.ho, hex:(HO.find(h => h.ho === e.ho) || {}).hex || "#888", lab:(HO.find(h => h.ho === e.ho) || { en:"?" }).en[0], name:whoName(e) } : { en:true, lab:enShort(e.name || "?"), name:e.name || "?" };
     [e.from, e.to].forEach(v => { if(isSpPos(v)) sp.add(k); const p = parsePos(v); if(!p) return; grow(p); if(p.h && !big[k]) big[k] = p; if(!first[k]) first[k] = p; });
@@ -1662,7 +1663,7 @@ function plBuild(){
   ens.forEach(m => { const t = (/([A-Za-z]*\d+)$/.exec(m.name) || [""])[0], hd = m.name.slice(0, m.name.length - t.length).replace(/[（）()？?]/g, ""); m.t = t; m.hd = hd; m.lab = t ? (/[A-Za-z]/.test(t) ? t : (hd[0] || "") + t) : hd.slice(0, 2); });
   ens.forEach(m => { if(ens.filter(x => x.lab === m.lab).length > 1 && m.t) m.lab = (m.hd[0] || "") + (m.hd.length > 1 ? m.hd.at(-1) : "") + m.t; });
   b.rounds.forEach(r => r.entries.forEach(e => tgtToks(e.tgt).forEach(c => { const h = /^[A-Z]$/.test(c) && hoByInit(c); if(h && !meta["ho" + h.ho]) meta["ho" + h.ho] = { ho:h.ho, hex:h.hex, lab:h.en[0], name:h.pc }; })));   /* 対象だけで出てくる探索者も */
-  pl.box = { r0, r1, c0, c1 }; pl.meta = meta; pl.big = big;
+  pl.box = { r0, r1, c0, c1 }; pl.meta = meta; pl.big = big; pl.first = first;
   /* 探索者のHP・MP・SAN: 戦闘の「開始時の値」(空欄は最大値 HP=(CON+SIZ)/2・MP=POW・SAN=POW×5)から、レシートの内容で増減させていく */
   const S = simNew(b);   /* 開始時の値(空欄は満タン)から、各行の「結果」で計算していく */
   ROLLADJ = rollAdj(b);
@@ -1672,7 +1673,7 @@ function plBuild(){
     if(rnd && r.n > rnd) return;
     const L = pl.ex ? effLocs(r) : null, where = {};              /* 探索: このシーンで、だれがどの場所にいるか */
     r.entries.forEach((e, idx) => {
-      if(isBlank(e)) return;
+      if(isBlank(e)){ if((!rnd || r.n <= rnd) && (e.ho || e.name)){ const p = parsePos(e.to) || parsePos(e.from); if(p && !pos[whoKey(e)]) pos[whoKey(e)] = p; } return; }   /* 空の枠: 位置だけ(まだ盤にいない人を置く) */
       const k = whoKey(e), f = parsePos(e.from), t = parsePos(e.to), before = { ...pos };
       if(f) pos[k] = f; if(t) pos[k] = t;
       if(L){ const lc = L[idx] || ""; where[k] = lc; plTargets(e).forEach(x => { if(isAlly(x) && !(x in where)) where[x] = lc; }); }
@@ -1744,7 +1745,11 @@ function plEnd(on){
 document.getElementById("pl-end").addEventListener("click", () => { document.getElementById("pl-end").hidden = true; });
 function plShow(i, anim = true){
   if(!anim || i < pl.i) pl.scene = null;
-  if(!pl.steps.length){ document.getElementById("pl-cap").innerHTML = `<div class="pl-txt">再生できるカウントがありません</div>`; return; }
+  if(!pl.steps.length){
+    document.getElementById("pl-cap").innerHTML = `<div class="pl-txt">まだ記録したカウントがありません${Object.keys(pl.first || {}).length ? "(枠の位置だけ表示しています)" : ""}</div>`;
+    Object.keys(pl.meta || {}).forEach(k => { const el = plTok(k); if(!el) return; const p = (pl.first || {})[k]; if(!p){ el.style.display = "none"; return; } const { x, y } = plXY(p); el.style.display = ""; el.style.transform = `translate(${x}px,${y}px)`; });
+    return;
+  }
   i = Math.max(0, Math.min(pl.steps.length - 1, i));
   const prev = pl.i; pl.i = i;
   clearTimeout(pl.endT); plEnd(false); if(i === pl.steps.length - 1 && anim) pl.endT = setTimeout(() => plEnd(true), 1600);

@@ -666,7 +666,7 @@ function loadEmoji(){
   if(rxAll) return Promise.resolve(rxAll);
   if(rxLoading) return rxLoading;
   rxLoading = new Promise(res => {
-    const sc = document.createElement("script"); sc.src = "js/emoji.js?v=20261221-12";
+    const sc = document.createElement("script"); sc.src = "js/emoji.js?v=20261221-13";
     sc.onload = () => {
       rxAll = (window.RX_ALL || []).map(g => ({ n:g.n, list:g.l.split("\n").map(line => { const i = line.indexOf("|"); return { e:line.slice(0, i), k:kana(line.slice(i + 1)) }; }) }));
       res(rxAll);
