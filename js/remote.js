@@ -300,3 +300,101 @@ document.addEventListener("click", e => {
   }
   if(t.id === "rd-undo" && rdUndo){ rdUndo.forEach(([ho, r]) => setLive(ho, { insR:r })); rdUndo = null; showFuteiMsg("取り消しました"); }
 });
+
+/* ===== データ一覧のセーブ・ロード =====
+   その時点の26人分の値に名前をつけて保存(共有: Firestore の liveSaves。ポータルの外では、このブラウザの中)。
+   セーブはだれでもできる。ロード(戻す)と削除は管理者だけ。戻す前の値は自動でセーブしておく(すぐ戻せるように)。 */
+const LS_GROUPS = [
+  { k:"num",  n:"数値",       d:"SAN・HP・MP・最大値・装甲・〇・残り回数", keys:["san", "hp", "hpMax", "mp", "mpMax", "armor", "maru", "stk"], on:true },
+  { k:"st",   n:"状態",       d:"発狂(残りラウンド)・不定のもと・付与・HO10の取った能力", keys:["insane", "insR", "base", "fx", "jk"], on:true },
+  { k:"sk",   n:"技能",       d:"書き換えた技能値(成長・コピーなど)", keys:["sk"], on:false },
+  { k:"memo", n:"メモと画像", d:"メモ欄・差し替えた立ち絵", keys:["note", "img"], on:false },
+];
+const LS_KEYS = LS_GROUPS.flatMap(g => g.keys), LS_LOCAL = "roado-live-saves";
+let lsList = [], lsSub = false, lsPick = null, lsBusy = false;
+const lsSnap = () => { const d = {}; D.forEach(x => { const L = liveOf(x.ho), o = {}; LS_KEYS.forEach(k => { const v = L[k]; o[k] = v === undefined ? null : JSON.parse(JSON.stringify(v)); }); d[x.ho] = o; }); return d; };
+const lsTime = ms => { if(!ms) return "—"; const t = new Date(ms), p = n => String(n).padStart(2, "0"); return `${t.getMonth() + 1}/${t.getDate()} ${p(t.getHours())}:${p(t.getMinutes())}`; };
+function lsWatch(){
+  if(lsSub) return; lsSub = true;
+  if(useFs()){
+    const { fs, db } = fbCtx;
+    fs.onSnapshot(fs.collection(db, "liveSaves"), snap => {
+      lsList = snap.docs.map(q => { const x = q.data({ serverTimestamps:"estimate" }); return { id:q.id, name:x.name || "(名前なし)", by:x.by || "", auto:!!x.auto, at:x.at && x.at.toMillis ? x.at.toMillis() : 0, d:x.d || {} }; }).sort((a, b) => b.at - a.at);
+      if(document.getElementById("ls-box")) lsDraw();
+    }, () => { lsList = []; if(document.getElementById("ls-box")) lsDraw("セーブの一覧を読めませんでした(Firestore のルールを確認してください)"); });
+  } else { try { lsList = JSON.parse(localStorage.getItem(LS_LOCAL) || "[]"); } catch(e){ lsList = []; } }
+}
+async function lsAdd(name, auto = false){
+  const x = { name:String(name).trim().slice(0, 40) || "(名前なし)", by:(typeof getName === "function" ? getName() : "").slice(0, 20), auto, d:lsSnap() };
+  if(useFs()){ const { fs, db } = fbCtx; await fs.addDoc(fs.collection(db, "liveSaves"), { ...x, uid:myUid, at:fs.serverTimestamp() }); }
+  else { lsList.unshift({ ...x, id:"L" + Date.now(), at:Date.now() }); try { localStorage.setItem(LS_LOCAL, JSON.stringify(lsList.slice(0, 50))); } catch(e){} }
+}
+async function lsDel(id){
+  if(useFs()){ const { fs, db } = fbCtx; await fs.deleteDoc(fs.doc(db, "liveSaves", id)); }
+  else { lsList = lsList.filter(x => x.id !== id); try { localStorage.setItem(LS_LOCAL, JSON.stringify(lsList)); } catch(e){} }
+}
+/* 戻したときに変わるもの(選んだまとまりだけ) */
+function lsDiff(sv, groups){
+  const keys = LS_GROUPS.filter(g => groups.includes(g.k)).flatMap(g => g.keys), out = [];
+  D.forEach(x => { const o = sv.d[x.ho]; if(!o) return; const L = liveOf(x.ho), patch = {}, ch = [];
+    keys.forEach(k => { if(!(k in o)) return; const a = L[k] === undefined ? null : L[k], b = o[k]; if(JSON.stringify(a) === JSON.stringify(b)) return; patch[k] = b;
+      const show = v => v === null || v === "" ? "—" : Array.isArray(v) ? (v.length ? v.join("") : "—") : typeof v === "object" ? "(書き換え)" : typeof v === "boolean" ? (v ? "あり" : "なし") : String(v);
+      const lab = { san:"SAN", hp:"HP", hpMax:"最大HP", mp:"MP", mpMax:"最大MP", armor:"装甲", maru:"〇", stk:"残り", insane:"発狂", insR:"発狂R", base:"不定のもと", fx:"付与", jk:"取得能力", sk:"技能", note:"メモ", img:"立ち絵" }[k] || k;
+      ch.push(k === "sk" || k === "note" || k === "img" ? lab : `${lab} ${show(a)}→${show(b)}`); });
+    if(ch.length) out.push({ ho:x.ho, pc:x.pc, patch, ch }); });
+  return out;
+}
+function lsDraw(msg = ""){
+  const box = document.getElementById("ls-box"); if(!box) return;
+  const adm = isAdmin();
+  if(lsPick){
+    const sv = lsList.find(x => x.id === lsPick.id); if(!sv){ lsPick = null; return lsDraw(); }
+    const diff = lsDiff(sv, lsPick.g);
+    box.innerHTML = `<p><b>「${esc(sv.name)}」</b>(${lsTime(sv.at)}${sv.by ? " ・ " + esc(sv.by) : ""})に戻します。戻すものを選んでください。</p>
+      <div class="ls-gs">${LS_GROUPS.map(g => `<label class="ls-g"><input type="checkbox" data-lsg="${g.k}"${lsPick.g.includes(g.k) ? " checked" : ""}> <b>${g.n}</b><span>${g.d}</span></label>`).join("")}</div>
+      <div class="ft-list ls-diff">${diff.length ? diff.map(r => `<div class="ft-r"><span>HO${r.ho} ${esc(r.pc)}</span><span>${esc(r.ch.join("、"))}</span></div>`).join("") : `<div class="ft-r same"><span>今の値と同じなので、変わるものはありません</span></div>`}</div>
+      <p class="ls-note">戻す直前の値は「ロード前(自動)」として自動でセーブします。間違えたら、それを選んで戻せます。</p>
+      <div class="note-act"><button class="btn rp-send" id="ls-go"${diff.length && !lsBusy ? "" : " disabled"}>${diff.length}人分を戻す</button><button class="btn" id="ls-back">一覧へ</button></div>`;
+    return;
+  }
+  box.innerHTML = `${msg ? `<p class="ls-err">${esc(msg)}</p>` : ""}
+    <div class="ls-new"><input type="text" id="ls-name" maxlength="40" placeholder="セーブの名前(例: ④戦闘前・2日目終わり)" autocomplete="off"><button class="btn rp-send" id="ls-save"${lsBusy ? " disabled" : ""}>今の値をセーブ</button></div>
+    <p class="ls-note">今のデータ一覧の26人分(数値・状態・技能・メモと画像)を保存します。${useFs() ? "セーブはみんなで共有です。" : "(ポータルの外なので、このブラウザの中だけに保存します)"}${adm ? "" : "ロード(戻す)と削除は管理者だけができます。"}</p>
+    <div class="ls-list">${lsList.length ? lsList.map(x => `<div class="ls-r${x.auto ? " auto" : ""}"><span class="ls-n">${esc(x.name)}${x.auto ? ` <i>自動</i>` : ""}</span><span class="ls-t">${lsTime(x.at)}${x.by ? " ・ " + esc(x.by) : ""}</span>
+      ${adm ? `<span class="ls-b"><button class="btn sm" data-lsload="${esc(x.id)}">ロード</button><button class="btn sm ls-del" data-lsdel="${esc(x.id)}" title="このセーブを消す">削除</button></span>` : ""}</div>`).join("") : `<div class="ls-empty">まだセーブがありません</div>`}</div>`;
+}
+function openSaves(){
+  lsWatch(); lsPick = null;
+  document.getElementById("info-body").innerHTML = `<h2 id="info-title">データ一覧のセーブ・ロード</h2><div id="ls-box"></div><div style="height:12px"></div>`;
+  document.getElementById("info-ov").classList.add("open");
+  document.documentElement.classList.add("modal-open");
+  lsDraw(); const n = document.getElementById("ls-name"); if(n) n.focus();
+}
+document.addEventListener("click", async e => {
+  const t = e.target; if(!t.closest) return;
+  if(t.closest("#sv-open")){ openSaves(); return; }
+  if(!t.closest("#ls-box")) return;
+  if(t.id === "ls-save"){
+    const n = document.getElementById("ls-name").value.trim(); if(!n){ document.getElementById("ls-name").focus(); return; }
+    lsBusy = true; lsDraw();
+    try { await lsAdd(n); lsBusy = false; lsDraw(); showFuteiMsg(`「${esc(n)}」をセーブしました`); } catch(x){ lsBusy = false; lsDraw("セーブできませんでした(Firestore のルールを確認してください)"); }
+    return;
+  }
+  const ld = t.closest("[data-lsload]"); if(ld && isAdmin()){ lsPick = { id:ld.dataset.lsload, g:LS_GROUPS.filter(g => g.on).map(g => g.k) }; lsDraw(); return; }
+  const dl = t.closest("[data-lsdel]"); if(dl && isAdmin()){ const sv = lsList.find(x => x.id === dl.dataset.lsdel); if(!sv || !confirm(`セーブ「${sv.name}」を消しますか?(元に戻せません)`)) return; try { await lsDel(sv.id); lsDraw(); } catch(x){ lsDraw("削除できませんでした"); } return; }
+  if(t.id === "ls-back"){ lsPick = null; lsDraw(); return; }
+  if(t.id === "ls-go" && lsPick && isAdmin()){
+    const sv = lsList.find(x => x.id === lsPick.id); if(!sv) return;
+    const diff = lsDiff(sv, lsPick.g); if(!diff.length) return;
+    lsBusy = true; lsDraw();
+    try { await lsAdd(`ロード前(「${sv.name}」に戻す前)`, true); }
+    catch(x){ lsBusy = false; lsDraw(); if(!confirm("戻す前の自動セーブができませんでした。セーブなしで戻しますか?")) return; }
+    diff.forEach(r => setLive(r.ho, r.patch));
+    lsBusy = false; lsPick = null; closeInfo();
+    showFuteiMsg(`「${esc(sv.name)}」に戻しました(${diff.length}人分)`);
+  }
+});
+document.addEventListener("change", e => {
+  const c = e.target; if(!c.dataset || !c.dataset.lsg || !lsPick) return;
+  lsPick.g = c.checked ? [...new Set([...lsPick.g, c.dataset.lsg])] : lsPick.g.filter(k => k !== c.dataset.lsg); lsDraw();
+});

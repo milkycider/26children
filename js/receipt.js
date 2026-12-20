@@ -1864,6 +1864,7 @@ function plState(bs, st){
     if(!k) return;
     const t = (st.va || {})[k] || (st.en || {})[k], tag = simTag(t); if(!tag) return;
     sl.classList.add(/死亡|戦闘不能/.test(tag) ? "s-down" : tag === "発狂" ? "s-mad" : "s-ko");
+    const pp = sl.querySelector(".bs-pops"); if(pp && [...pp.children].some(x => x.textContent.trim() === tag)) return;   /* いまふきだしで同じことを言っているときは、札は次の場面から(2回出さない) */
     sl.insertAdjacentHTML("beforeend", `<div class="bs-state">${tag}</div>`);
   });
 }

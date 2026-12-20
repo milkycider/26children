@@ -1376,3 +1376,16 @@ body[data-page="receipt"]:has(#rcp.playing) > .sitefoot{display:none}
 @media (max-width:700px){ #rcp.playing .pl-stage{min-height:100px} #rcp.playing .pl-cap{height:clamp(150px, 26vh, 200px)} #rcp.playing .pl-ctl{gap:4px} }
 @media (max-width:700px){ #rcp.playing .rx-beta{display:none} #rcp.playing .rx-tabs{border-bottom:0; padding-bottom:0} }
 #rcp.mapz{overflow-y:auto}   /* マップ「横幅いっぱい」のときは、レシートの中を縦にスクロール */
+
+/* データ一覧のセーブ・ロード */
+.ls-new{display:flex; gap:8px; margin:4px 0 6px} .ls-new input{flex:1; min-width:0; font:inherit; padding:7px 10px; border:1px solid var(--line); border-radius:8px}
+.ls-note{font-size:12px; color:var(--muted); margin:4px 0 10px} .ls-err{color:#b3261e; font-size:13px}
+.ls-list{display:flex; flex-direction:column; gap:4px; max-height:46vh; overflow:auto}
+.ls-r{display:flex; align-items:center; gap:10px; padding:6px 10px; border:1px solid var(--line); border-radius:8px; background:#fff}
+.ls-r.auto{background:#f6f8f9} .ls-n{flex:1; font-weight:700; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap} .ls-n i{font-style:normal; font-size:11px; color:var(--muted); font-weight:400; border:1px solid var(--line); border-radius:4px; padding:0 4px}
+.ls-t{font-size:12px; color:var(--muted); white-space:nowrap} .ls-b{display:flex; gap:4px} .ls-del{color:#b3261e}
+.ls-empty{color:var(--muted); font-size:13px; padding:8px}
+.ls-gs{display:grid; grid-template-columns:1fr 1fr; gap:6px; margin:8px 0} .ls-g{display:flex; flex-wrap:wrap; align-items:baseline; gap:4px; border:1px solid var(--line); border-radius:8px; padding:6px 8px; cursor:pointer}
+.ls-g span{font-size:11.5px; color:var(--muted); flex-basis:100%} .ls-diff{max-height:34vh; overflow:auto}
+@media (max-width:600px){ .ls-gs{grid-template-columns:1fr} .ls-r{flex-wrap:wrap} }
+.ls-diff .ft-r{display:flex; gap:12px; align-items:baseline} .ls-diff .ft-r span:first-child{flex:none; width:130px; font-weight:700} .ls-diff .ft-r span:last-child{flex:1; font-size:12.5px}
