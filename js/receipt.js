@@ -2553,7 +2553,8 @@ function stgCopyDraw(){
 function stgPalDraw(){
   const b = B();
   document.getElementById("stg-pal").innerHTML = stgKinds(b).map(k => `<button type="button" data-brush="${esc(k.k)}" class="${stgBrush === k.k ? "on" : ""}"><i style="background:${esc(k.c)}"></i>${esc(k.n)}</button>${k.k.startsWith("x") ? `<button type="button" class="kx" data-kdel="${esc(k.k)}" title="この種類を消す(塗った所も消えます)">×</button>` : ""}`).join("")
-    + `<button type="button" data-brush="" class="${stgBrush === "" ? "on" : ""}"><i style="background:repeating-linear-gradient(45deg,#fff 0 3px,#ddd 3px 6px)"></i>消す</button>`;
+    + `<button type="button" data-brush="" class="${stgBrush === "" ? "on" : ""}"><i style="background:#d9e0e3"></i>消す(外)</button>`
+    + `<span class="stg-clr">${stgBrush ? `<button type="button" data-kclr="${esc(stgBrush)}" title="この色で塗ったマスを全部外します">「${esc((stgKinds(b).find(k => k.k === stgBrush) || {}).n || "")}」を全部消す</button>` : ""}<button type="button" data-kclr="*" title="塗ったマスを全部外します">全部消す</button></span>`;
 }
 function stgGridDraw(){
   const b = B(), z = stgSize(b) || { c0:1, c1:29, r0:0, r1:18 }, col = {}; stgKinds(b).forEach(k => col[k.k] = k.c);
@@ -2576,6 +2577,11 @@ stgGrid.addEventListener("pointermove", e => { if(!stgPaint) return; stgPaintAt(
 document.addEventListener("pointerup", () => { if(stgPaint){ stgPaint = false; stgSaveCells(); } });
 document.getElementById("stg-pal").addEventListener("click", e => {
   const d = e.target.closest("[data-kdel]"); if(d){ const b = B(), k = d.dataset.kdel; if(!confirm("この種類を消しますか?(塗った所も外れます)")) return; stgEnsure(b).kinds = (b.stage.kinds || []).filter(x => x.k !== k); Object.keys(stgMap).forEach(rc => { if(stgMap[rc] === k) delete stgMap[rc]; }); if(stgBrush === k) stgBrush = "dep"; stgSaveCells(); stgPalDraw(); stgGridDraw(); return; }
+  const cl = e.target.closest("[data-kclr]"); if(cl){ const k = cl.dataset.kclr, ks = Object.keys(stgMap).filter(rc => k === "*" || stgMap[rc] === k);
+    if(!ks.length){ toast("消すマスはありません"); return; }
+    const nm = k === "*" ? "塗ったマス" : `「${(stgKinds(B()).find(x => x.k === k) || {}).n}」のマス`;
+    if(!confirm(`${nm}を全部(${ks.length}マス)消しますか?`)) return;
+    ks.forEach(rc => delete stgMap[rc]); stgSaveCells(); stgGridDraw(); toast(`${nm}を${ks.length}マス消しました`); return; }
   const t = e.target.closest("[data-brush]"); if(!t) return; stgBrush = t.dataset.brush; stgPalDraw();
 });
 document.getElementById("stg-kaddb").addEventListener("click", () => {
