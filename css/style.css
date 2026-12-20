@@ -846,6 +846,7 @@ body[data-page="receipt"] #rcp{flex:1; min-height:0; display:flex; flex-directio
 #rcp .rx-btn.danger, #rcp-modals .rx-btn.danger{color:var(--fb)}
 #rcp .rx-btn:disabled, #rcp-modals .rx-btn:disabled{opacity:.45; cursor:not-allowed}
 #rcp .row, #rcp-modals .row{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+#rcp .tmore, #rcp-modals .tmore, #rcp .tmore-in, #rcp-modals .tmore-in{display:contents} #rcp .tmore-b, #rcp-modals .tmore-b{display:none}         /* 広い画面: メニューにまとめず並べる */
 #rcp .sp, #rcp-modals .sp{flex:1}
 #rcp select, #rcp-modals select, #rcp input[type=text], #rcp-modals input[type=text], #rcp input[type=number], #rcp-modals input[type=number], #rcp textarea, #rcp-modals textarea{border:1px solid var(--line); border-radius:8px; padding:6px 8px; background:#fff}
 #rcp .bsel, #rcp-modals .bsel{min-width:220px; font-weight:700}
@@ -987,14 +988,18 @@ body[data-page="receipt"] #rcp{flex:1; min-height:0; display:flex; flex-directio
 #rcp #ab form, #rcp-modals #ab form{z-index:2}
 @media (max-width:760px){
   #rcp .rx-card, #rcp-modals .rx-card{margin-top:6px; padding:8px 10px}
-  #rcp .rx-tabs, #rcp-modals .rx-tabs{margin-top:8px; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none}
+  #rcp .rx-tabs, #rcp-modals .rx-tabs{margin-top:8px}                                              /* ラウンドのタブ・絞り込みも折り返す(横スクロールにしない) */
   #rcp .rx-tabs::-webkit-scrollbar, #rcp-modals .rx-tabs::-webkit-scrollbar, #rcp .flt::-webkit-scrollbar, #rcp-modals .flt::-webkit-scrollbar{display:none}
-  #rcp .rx-tabs > *, #rcp-modals .rx-tabs > *, #rcp .flt > *, #rcp-modals .flt > *{flex:none}
-  #rcp .flt, #rcp-modals .flt{margin-top:6px; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none}   /* 絞り込みは1行にして横にスワイプ */
-  #rcp .rx-card > .row, #rcp-modals .rx-card > .row{flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none}   /* 戦闘の選択と操作ボタンも1行にして横にスワイプ */
-  #rcp .rx-card > .row::-webkit-scrollbar, #rcp-modals .rx-card > .row::-webkit-scrollbar{display:none}
-  #rcp .rx-card > .row > *, #rcp-modals .rx-card > .row > *{flex:none}
+  #rcp .flt, #rcp-modals .flt{margin-top:6px; flex-wrap:wrap; gap:6px}
+  #rcp .flt input[type=search], #rcp-modals .flt input[type=search], #rcp .flt input[type=text], #rcp-modals .flt input[type=text]{flex:1 1 160px; min-width:0}
+  #rcp .rdel, #rcp-modals .rdel{margin-left:0}
+  #rcp .rx-card > .row, #rcp-modals .rx-card > .row{flex-wrap:wrap; gap:6px}                              /* 狭い画面: 折り返し、あまり使わない操作は「メニュー」の中に */
   #rcp .rx-card > .row .sp, #rcp-modals .rx-card > .row .sp{display:none}
+  #rcp .tmore, #rcp-modals .tmore{display:inline-block; position:relative}
+  #rcp .tmore-b, #rcp-modals .tmore-b{display:inline-flex}
+  #rcp .tmore-in, #rcp-modals .tmore-in{display:none; position:absolute; left:0; top:calc(100% + 4px); z-index:40; flex-direction:column; align-items:stretch; gap:4px; padding:8px; min-width:180px; background:#fff; border:1px solid var(--line); border-radius:12px; box-shadow:0 8px 24px rgba(0,0,0,.16)}
+  #rcp .tmore.open .tmore-in, #rcp-modals .tmore.open .tmore-in{display:flex} #rcp .tmore.r .tmore-in, #rcp-modals .tmore.r .tmore-in{left:auto; right:0}   /* 画面の右端に近いときは右にそろえる */
+  #rcp .tmore-in .rx-btn, #rcp-modals .tmore-in .rx-btn{justify-content:flex-start; text-align:left}
   #rcp .bsel, #rcp-modals .bsel{min-width:0; max-width:62vw}
   #rcp #addbar .hint, #rcp-modals #addbar .hint{display:none}
 
@@ -1338,7 +1343,13 @@ body[data-page="receipt"] #rcp{flex:1; min-height:0; display:flex; flex-directio
 #rcp .stg-pan, #rcp-modals .stg-pan{margin-top:10px; border:1px solid var(--line); border-radius:12px; background:#fbfdfe}
 #rcp .stg-ph, #rcp-modals .stg-ph{display:flex; align-items:center; gap:8px; padding:6px 10px; cursor:pointer; font-weight:700; font-size:13.5px}
 #rcp .stg-ph .sp, #rcp-modals .stg-ph .sp{flex:1} #rcp .stg-side, #rcp-modals .stg-side{display:inline-flex; border:1px solid var(--line); border-radius:999px; overflow:hidden} #rcp .stg-side button, #rcp-modals .stg-side button{border:none; background:#fff; padding:2px 12px; font:inherit; font-size:12px; cursor:pointer} #rcp .stg-side button.on, #rcp-modals .stg-side button.on{background:var(--accent); color:#fff}
-#rcp .stg-cards, #rcp-modals .stg-cards{display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:8px; padding:0 10px 10px}
+#rcp .stg-cards, #rcp-modals .stg-cards{display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:8px; padding:0 10px 10px; align-items:start}
+#rcp .stg-ntabs, #rcp-modals .stg-ntabs{display:flex; flex-wrap:wrap; gap:4px; padding:0 10px 8px}
+#rcp .stg-nt, #rcp-modals .stg-nt{display:inline-flex; align-items:center; gap:5px; border:1px solid var(--line); background:#fff; border-radius:8px; padding:3px 10px 3px 4px; font:inherit; font-size:12.5px; cursor:pointer; max-width:260px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+#rcp .stg-nt i, #rcp-modals .stg-nt i{font-style:normal; font-size:10.5px; font-weight:700; border-radius:5px; padding:0 5px; background:#eef3f5; color:#456}
+#rcp .stg-nt.c-end i, #rcp-modals .stg-nt.c-end i{background:#d6453d; color:#fff} #rcp .stg-nt.c-sp i, #rcp-modals .stg-nt.c-sp i{background:#c98a00; color:#fff} #rcp .stg-nt.c-ind i, #rcp-modals .stg-nt.c-ind i{background:#7b3fc4; color:#fff}
+#rcp .stg-nt b, #rcp-modals .stg-nt b{color:#c98a00} #rcp .stg-nt.on, #rcp-modals .stg-nt.on{border-color:var(--accent); background:#e8f6fb; font-weight:700; box-shadow:0 0 0 2px rgba(15,111,147,.15)}
+#rcp .stg-one, #rcp-modals .stg-one{padding:0 10px 10px} #rcp .stg-one .stg-card, #rcp-modals .stg-one .stg-card{max-height:min(40vh, 420px); overflow:auto; overscroll-behavior:contain}   /* メモが多くても表を押し出さない(帯の中でスクロール) */
 #rcp .stg-card, #rcp-modals .stg-card{border:1px solid var(--line); border-radius:10px; background:#fff; padding:8px 10px; font-size:13px; line-height:1.6}
 #rcp .stg-card h4, #rcp-modals .stg-card h4{margin:0 0 4px; font-size:13.5px; display:flex; gap:6px; align-items:baseline; flex-wrap:wrap}
 #rcp .stg-card .cat, #rcp-modals .stg-card .cat{font-size:11px; border-radius:5px; padding:0 6px; background:#eef3f5; color:#456; font-weight:700}
