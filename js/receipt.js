@@ -320,6 +320,17 @@ function migCover(bs){
   })));
   return n;
 }
+/* HO24 の技能コピー(成功)で、結果がまだない行に「技能コピー」を足す(技能名は手で) */
+function migSkillCopy(bs){
+  let n = 0;
+  bs.forEach(b => b.rounds.forEach(r => r.entries.forEach(e => {
+    if(e.ho !== 24 || !/技能コピー/.test(e.act || "") || !okRes(e) || (e.fx || []).some(f => f.k === "copy")) return;
+    const m = /^([A-Z])→([A-Z])$/.exec((e.tgt || "").trim()); if(!m) return;
+    const sk = /《?([^\s《》→]+?)》?\s*(?:→|を)/.exec(e.note || "");
+    (e.fx = e.fx || []).push({ w:m[2], k:"copy", s:"skill", f:m[1], ...(sk ? { sk:sk[1] } : {}) }); n++;
+  })));
+  return n;
+}
 function migStock(bs){
   let n = 0;
   bs.forEach(b => b.rounds.forEach(r => r.entries.forEach(e => {
@@ -393,7 +404,7 @@ function addHoken(bs = db.battles){
   }));
   return n;
 }
-function normAll(bs = db.battles, hoken = true){ simClear(); let n = 0; bs.forEach(b => b.rounds.forEach(r => r.entries.forEach(e => { if(e.tgt){ const t = normTgt(e.tgt); if(t !== e.tgt){ e.tgt = t; n++; } } if(!e.act) return; const v = normAct(e.act, e.ho, e); if(v !== e.act){ e.act = v; n++; } }))); return n + migNames(bs) + migShort(bs) + migJoker(bs) + migKabau(bs) + (hoken ? addHoken(bs) : 0) + migFx(bs) + migKinds(bs) + migZombie(bs) + migPre(bs) + migDodge(bs) + migStock(bs) + migBuff(bs) + migRaw(bs) + migPow(bs) + migAnimal(bs) + migCover(bs) + bs.reduce((a, b) => a + foeSync(b), 0); }
+function normAll(bs = db.battles, hoken = true){ simClear(); let n = 0; bs.forEach(b => b.rounds.forEach(r => r.entries.forEach(e => { if(e.tgt){ const t = normTgt(e.tgt); if(t !== e.tgt){ e.tgt = t; n++; } } if(!e.act) return; const v = normAct(e.act, e.ho, e); if(v !== e.act){ e.act = v; n++; } }))); return n + migNames(bs) + migShort(bs) + migJoker(bs) + migKabau(bs) + (hoken ? addHoken(bs) : 0) + migFx(bs) + migKinds(bs) + migZombie(bs) + migPre(bs) + migDodge(bs) + migStock(bs) + migBuff(bs) + migRaw(bs) + migPow(bs) + migAnimal(bs) + migCover(bs) + migSkillCopy(bs) + bs.reduce((a, b) => a + foeSync(b), 0); }
 
 /* ===================================================================
    結果(fx): 行動の結果を「誰に × 何が × いくつ」で記録する。再生の計算はここだけを見る。
@@ -465,7 +476,7 @@ function fxText0(f, withWho = true){
     case "maru":  return `${who}〇${hasV(f.v) ? sg(f.v) : "±?"}`;
     case "stk":   return `${who}${f.w === "B" ? "動物" : "ストック"}${hasV(f.v) ? sg(f.v) : "±?"}`;
     case "dbl":   return `${who}${(f.s || "hp").toUpperCase()}×2`;
-    case "copy":  return `${fxWho(f.f)}→${fxWho(f.w)} ${FX_SET[f.s] || f.s}コピー`;
+    case "copy":  return f.s === "skill" ? `${fxWho(f.f)}→${fxWho(f.w)} 技能「${f.sk || "?"}」${hasV(f.v) ? f.v : ""}コピー` : `${fxWho(f.f)}→${fxWho(f.w)} ${FX_SET[f.s] || f.s}コピー`;
     case "set":   return `${who}${FX_SET[f.s] || f.s}=${q}`;
     case "st": case "buff": return `${who}${f.s || "?"}`;
     case "end":   return `戦闘終了: ${f.s || "?"}`;
@@ -473,7 +484,7 @@ function fxText0(f, withWho = true){
   }
   return who + f.k;
 }
-const fxMissing = f => !f.u && ["red", "dmg", "sanD", "sanU", "hpU", "hpD", "mpD", "mpU", "armU", "armD", "roll", "maru", "stk", "set"].includes(f.k) && !hasV(f.v) || f.k === "copy" && !f.f || (f.k === "st" || f.k === "buff") && !f.s;
+const fxMissing = f => !f.u && ["red", "dmg", "sanD", "sanU", "hpU", "hpD", "mpD", "mpU", "armU", "armD", "roll", "maru", "stk", "set"].includes(f.k) && !hasV(f.v) || f.k === "copy" && (!f.f || f.s === "skill" && !f.sk) || (f.k === "st" || f.k === "buff") && !f.s;
 function okRes(e){ if(PARENT_OK.has(e)) return PARENT_OK.get(e); if(e.pre && e.pre.res && !(e.pre.res === "o" || e.pre.res === "C")) return false; return e.res === "o" || e.res === "C" || !e.res && e.roll === undefined; }
 
 /* ===== 攻撃の種類(武器で決まる): touch = 肉体・近接(タッチ) / range = 投擲・弓など(遠距離) / other = 砲など ===== */
@@ -661,6 +672,7 @@ function simStep(S, e, k){
       }
       case "copy": {
         const src = A(fxKey(f.f)); if(!a || !src) break;
+        if(f.s === "skill"){ add(w, `技能「${f.sk || "?"}」${hasV(f.v) ? f.v : ""}コピー`, "buff"); break; }   /* 技能値は計算では持たない(記録だけ) */
         if(f.s === "arm") a.arm = src.arm; else if(f.s === "mp"){ a.mp = src.mp; a.mpMax = src.mpMax; } else { a.hp = src.hp; a.hpMax = src.hpMax; }
         add(w, (FX_SET[f.s] || "HP") + "コピー", "buff"); break;
       }
@@ -748,7 +760,7 @@ function fxAuto(e, ctx = {}){
   if(e.ho === 3 && /HP回復|MP回復/.test(act)) { if(grp) out.push({ w:grp, k:"dbl", s:/MP/.test(act) ? "mp" : "hp" }); }
   else if(e.ho === 21 && /MP回復/.test(act)){ if(grp) out.push({ w:grp, k:"mpU", ...(e.mp ? { v:e.mp * 2 } : {}) }); out.push({ w:me, k:"luck", v:1 }); }
   else if(/装甲付与/.test(act)) { if(grp) out.push({ w:grp, k:"armU", v:3 }); }
-  else if(/HPコピー|MPコピー|装甲コピー/.test(act)){ const m = /^([A-Z])→([A-Z])$/.exec((e.tgt || "").trim()); if(m) out.push({ w:m[2], k:"copy", s:/MP/.test(act) ? "mp" : /装甲/.test(act) ? "arm" : "hp", f:m[1] }); }
+  else if(/HPコピー|MPコピー|装甲コピー|技能コピー/.test(act)){ const m = /^([A-Z])→([A-Z])$/.exec((e.tgt || "").trim()); if(m) out.push({ w:m[2], k:"copy", s:/技能/.test(act) ? "skill" : /MP/.test(act) ? "mp" : /装甲/.test(act) ? "arm" : "hp", f:m[1] }); }
   else if(e.ho === 26 && /ゾンビ/.test(act)) each(w => { out.push({ w, k:"st", s:"疑似ゾンビ付与" }); out.push({ w, k:"dmg" }); });   /* DEX×5 と噛みつきの両方に成功したとき */
   else if(e.ho === 9 && /気絶回避/.test(act)) (toks.length ? toks : [me]).forEach(w => out.push({ w, k:"st", s:"気絶回避" }));
   else if(e.ho === 2 && /動物召喚/.test(act)) out.push({ w:me, k:"stk" });                       /* 呼んだ数(1d10)を入れる。今いる数に足す */
@@ -2110,7 +2122,8 @@ function fxValHtml(f){
     case "ok":   return sel("v", [[1, "成功"], [0, "失敗"]], f.v ?? 1);
     case "none": return "";
     case "stat": return sel("s", [["hp", "HP"], ["mp", "MP"]], f.s || "hp");
-    case "copy": return sel("s", [["hp", "HP"], ["mp", "MP"], ["arm", "装甲"]], f.s || "hp") + `<span class="fx-l">元</span><select data-p="f">${fxWhoOpts(f.f)}</select>`;
+    case "copy": return sel("s", [["hp", "HP"], ["mp", "MP"], ["arm", "装甲"], ["skill", "技能"]], f.s || "hp") + `<span class="fx-l">元</span><select data-p="f">${fxWhoOpts(f.f)}</select>`
+      + (f.s === "skill" ? `<input type="text" data-p="sk" value="${esc(f.sk || "")}" placeholder="技能名(例: 回避)" style="width:130px">${num("v", "値(任意)")}` : "");
     case "set":  return sel("s", Object.entries(FX_SET), f.s || "hp") + num("v", "値");
     case "st":   return sel("s", FX_ST.map(x => [x, x]), f.s || "気絶");
     case "text": return `<input type="text" data-p="s" value="${esc(f.s || "")}" placeholder="例: 攻撃↑">`;
