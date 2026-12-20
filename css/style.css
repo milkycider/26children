@@ -1318,6 +1318,36 @@ body[data-page="receipt"] #rcp{flex:1; min-height:0; display:flex; flex-directio
 
 /* 敵・NPCの一覧 */
 #rcp .fo-add, #rcp-modals .fo-add{display:flex; gap:6px; margin:6px 0}
+#rcp #stg form, #rcp-modals #stg form{width:min(1100px,100%)}
+#rcp .stg-tabs, #rcp-modals .stg-tabs{display:flex; gap:4px; border-bottom:1px solid var(--line); margin:4px 0 8px} #rcp .stg-tabs button, #rcp-modals .stg-tabs button{border:1px solid var(--line); border-bottom:none; background:#f4f8fa; border-radius:8px 8px 0 0; padding:5px 14px; font:inherit; cursor:pointer} #rcp .stg-tabs button.on, #rcp-modals .stg-tabs button.on{background:#fff; color:var(--accent); font-weight:700; margin-bottom:-1px}
+#rcp .stg-copy, #rcp-modals .stg-copy{font-size:12.5px; color:var(--muted); display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:6px} #rcp .stg-copy:empty, #rcp-modals .stg-copy:empty{display:none}
+#rcp .stg-size, #rcp-modals .stg-size{display:flex; flex-wrap:wrap; gap:6px; align-items:center; font-size:13px} #rcp .stg-size input, #rcp-modals .stg-size input{width:56px}
+#rcp .stg-pal, #rcp-modals .stg-pal{display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 2px}
+#rcp .stg-pal button, #rcp-modals .stg-pal button{display:inline-flex; align-items:center; gap:5px; border:1px solid var(--line); background:#fff; border-radius:999px; padding:3px 10px 3px 4px; font:inherit; font-size:12.5px; cursor:pointer}
+#rcp .stg-pal button i, #rcp-modals .stg-pal button i{width:16px; height:16px; border-radius:4px; border:1px solid rgba(0,0,0,.25); display:inline-block}
+#rcp .stg-pal button.on, #rcp-modals .stg-pal button.on{outline:2px solid var(--accent); font-weight:700} #rcp .stg-pal .kx, #rcp-modals .stg-pal .kx{border:none; background:none; color:#b3261e; padding:0 2px; margin-left:-4px; font-size:13px}
+#rcp .stg-gw, #rcp-modals .stg-gw{overflow:auto; max-height:52vh; border:1px solid var(--line); border-radius:8px; background:#f6f8f9; touch-action:none}
+#rcp .stg-grid, #rcp-modals .stg-grid{display:grid; gap:1px; padding:1px; user-select:none; width:max-content}
+#rcp .stg-grid span, #rcp-modals .stg-grid span{width:22px; height:22px; background:#fff; font-size:9px; color:#9aa; display:flex; align-items:center; justify-content:center; cursor:crosshair}
+#rcp .stg-grid span.h, #rcp-modals .stg-grid span.h{background:#eef3f5; color:#567; font-weight:700; cursor:default}
+#rcp .stg-kadd, #rcp-modals .stg-kadd{display:flex; gap:6px; align-items:center; margin-top:8px; font-size:13px} #rcp .stg-kadd input[type=color], #rcp-modals .stg-kadd input[type=color]{width:36px; height:28px; padding:0; border:none}
+#rcp .stg-note, #rcp-modals .stg-note{border:1px solid var(--line); border-radius:10px; padding:8px; margin-bottom:8px; background:#fff; display:grid; grid-template-columns:1fr 130px 160px auto; gap:6px; align-items:start}
+#rcp .stg-note textarea, #rcp-modals .stg-note textarea{grid-column:1 / -1; min-height:90px; font:inherit; font-size:13px; padding:6px 8px; border:1px solid var(--line); border-radius:8px; resize:vertical}
+#rcp .stg-note .nb, #rcp-modals .stg-note .nb{display:flex; gap:3px}
+#rcp .stg-pan, #rcp-modals .stg-pan{margin-top:10px; border:1px solid var(--line); border-radius:12px; background:#fbfdfe}
+#rcp .stg-ph, #rcp-modals .stg-ph{display:flex; align-items:center; gap:8px; padding:6px 10px; cursor:pointer; font-weight:700; font-size:13.5px}
+#rcp .stg-ph .sp, #rcp-modals .stg-ph .sp{flex:1} #rcp .stg-side, #rcp-modals .stg-side{display:inline-flex; border:1px solid var(--line); border-radius:999px; overflow:hidden} #rcp .stg-side button, #rcp-modals .stg-side button{border:none; background:#fff; padding:2px 12px; font:inherit; font-size:12px; cursor:pointer} #rcp .stg-side button.on, #rcp-modals .stg-side button.on{background:var(--accent); color:#fff}
+#rcp .stg-cards, #rcp-modals .stg-cards{display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:8px; padding:0 10px 10px}
+#rcp .stg-card, #rcp-modals .stg-card{border:1px solid var(--line); border-radius:10px; background:#fff; padding:8px 10px; font-size:13px; line-height:1.6}
+#rcp .stg-card h4, #rcp-modals .stg-card h4{margin:0 0 4px; font-size:13.5px; display:flex; gap:6px; align-items:baseline; flex-wrap:wrap}
+#rcp .stg-card .cat, #rcp-modals .stg-card .cat{font-size:11px; border-radius:5px; padding:0 6px; background:#eef3f5; color:#456; font-weight:700}
+#rcp .stg-card.c-end, #rcp-modals .stg-card.c-end{border-color:#e7a5a0; background:#fff8f7} #rcp .stg-card.c-end .cat, #rcp-modals .stg-card.c-end .cat{background:#d6453d; color:#fff}
+#rcp .stg-card.c-sp, #rcp-modals .stg-card.c-sp{border-color:#e2c27d} #rcp .stg-card.c-sp .cat, #rcp-modals .stg-card.c-sp .cat{background:#c98a00; color:#fff}
+#rcp .stg-card.c-ind .cat, #rcp-modals .stg-card.c-ind .cat{background:#7b3fc4; color:#fff} #rcp .stg-card .who, #rcp-modals .stg-card .who{font-size:11.5px; color:#7b3fc4}
+#rcp .stg-card .hd, #rcp-modals .stg-card .hd{background:#eef0f2; color:#667; border-radius:4px; padding:0 3px} #rcp .stg-card .rv, #rcp-modals .stg-card .rv{background:#fff1c9; border-radius:4px; padding:0 3px; font-weight:700}
+#rcp .pl-rules, #rcp-modals .pl-rules{position:absolute; top:6px; right:6px; bottom:6px; width:min(380px, 70%); overflow:auto; z-index:6; background:rgba(255,255,255,.97); border:1px solid var(--line); border-radius:10px; padding:8px; box-shadow:0 4px 18px rgba(0,0,0,.18)}
+#rcp .pl-rules .stg-cards, #rcp-modals .pl-rules .stg-cards{grid-template-columns:1fr; padding:0}
+#rcp #pl-svg .cell, #rcp-modals #pl-svg .cell{stroke:rgba(30,60,70,.25); stroke-width:.03} #rcp #pl-svg .gim rect, #rcp-modals #pl-svg .gim rect{fill:#5d6f78; stroke:#fff; stroke-width:.05} #rcp #pl-svg .gim text, #rcp-modals #pl-svg .gim text{font:700 .26px var(--font-en); fill:#fff; text-anchor:middle; dominant-baseline:central}
 #rcp .fo-add input, #rcp-modals .fo-add input{flex:1}
 #rcp .fo-tw, #rcp-modals .fo-tw{max-height:min(55vh,520px)}
 #rcp .fo-tb td, #rcp-modals .fo-tb td{padding:3px 6px} #rcp .fo-tb input, #rcp-modals .fo-tb input{width:100%; min-width:120px} #rcp .fo-tb td.num, #rcp-modals .fo-tb td.num{text-align:center}
