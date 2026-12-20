@@ -1009,6 +1009,22 @@ body[data-page="receipt"] #rcp{flex:1; min-height:0; display:flex; flex-directio
 #rcp .pl[hidden], #rcp-modals .pl[hidden]{display:none}
 #rcp .pl-stage, #rcp-modals .pl-stage{position:relative; flex:1 1 auto; min-height:180px; background:#f5fbfd; border:1px solid var(--line); border-radius:12px; overflow:hidden}
 #rcp #pl-svg, #rcp-modals #pl-svg{position:absolute; inset:0; width:100%; height:100%}
+#rcp .pl-board, #rcp-modals .pl-board{position:absolute; inset:0; display:flex; gap:10px; padding:10px; overflow:auto; align-items:stretch}
+#rcp .pb-pl, #rcp-modals .pb-pl{flex:1 1 0; min-width:150px; background:#fff; border:1px solid var(--line); border-radius:10px; display:flex; flex-direction:column; transition:box-shadow .3s, border-color .3s}
+#rcp .pb-pl.on, #rcp-modals .pb-pl.on{border-color:var(--accent); box-shadow:0 0 0 3px rgba(15,111,147,.18)}
+#rcp .pb-h, #rcp-modals .pb-h{font-weight:700; font-size:14px; padding:6px 10px; border-bottom:1px solid var(--line); background:#f5fbfd; border-radius:10px 10px 0 0}
+#rcp .pb-m, #rcp-modals .pb-m{display:flex; flex-wrap:wrap; gap:6px; padding:8px; align-content:flex-start}
+#rcp .pb-c, #rcp-modals .pb-c{display:inline-flex; align-items:center; gap:5px; padding:2px 9px 2px 3px; border-radius:999px; background:#f2f5f7; font-size:12.5px; transition:transform .3s}
+#rcp .pb-c i, #rcp-modals .pb-c i{width:22px; height:22px; border-radius:50%; background:var(--c, #9a4b45); color:#fff; font:700 12px var(--font-en); display:inline-flex; align-items:center; justify-content:center; font-style:normal}
+#rcp .pb-c.act, #rcp-modals .pb-c.act{background:#fff1c9; outline:2px solid #ffb400; transform:scale(1.06)} #rcp .pb-c.tg, #rcp-modals .pb-c.tg{outline:2px dashed #d6453d}
+#rcp .pb-c.s-ko, #rcp-modals .pb-c.s-ko{opacity:.6} #rcp .pb-c.s-down, #rcp-modals .pb-c.s-down{opacity:.4; text-decoration:line-through} #rcp .pb-c em, #rcp-modals .pb-c em{font-style:normal; color:#d6453d; font-size:11px}
+#rcp .pl.ex #pl-mz, #rcp-modals .pl.ex #pl-mz, #rcp .pl.ex .pl-opt, #rcp-modals .pl.ex .pl-opt{display:none}
+#rcp table.ex .dex, #rcp-modals table.ex .dex, #rcp table.ex .mv, #rcp-modals table.ex .mv{display:none}
+#rcp tr.lhead td, #rcp-modals tr.lhead td{background:#f7fbf5; font-weight:700; color:#2d6a3e; padding:4px 10px; font-size:13px}
+#rcp tr.lhead .rx-sub, #rcp-modals tr.lhead .rx-sub{font-weight:400; color:var(--muted); font-size:12px; margin-left:6px}
+#rcp .bmv, #rcp-modals .bmv{display:inline-flex; gap:2px}
+#rcp .nbk button, #rcp-modals .nbk button{flex:1}
+#rcp #ed.ex .bt-only, #rcp-modals #ed.ex .bt-only{display:none} #rcp #ed:not(.ex) .ex-only, #rcp-modals #ed:not(.ex) .ex-only{display:none}
 #rcp #pl-svg .gl, #rcp-modals #pl-svg .gl{stroke:#d6e8ef; stroke-width:.03}
 #rcp #pl-svg .lab, #rcp-modals #pl-svg .lab{font:600 .34px var(--font-en); fill:#8aa6b3; text-anchor:middle; dominant-baseline:central}
 #rcp #pl-svg .tok, #rcp-modals #pl-svg .tok{transition:transform .45s ease}
@@ -1108,7 +1124,7 @@ body[data-page="receipt"] #rcp{flex:1; min-height:0; display:flex; flex-directio
 #rcp .bs-pop, #rcp-modals .bs-pop{font:900 24px/1.05 var(--font-en); letter-spacing:.02em; color:#123b4f; white-space:nowrap; animation:pyon .7s cubic-bezier(.3,1.7,.5,1) both;
   text-shadow:2px 0 0 #fff, -2px 0 0 #fff, 0 2px 0 #fff, 0 -2px 0 #fff, 1.5px 1.5px 0 #fff, -1.5px 1.5px 0 #fff, 1.5px -1.5px 0 #fff, -1.5px -1.5px 0 #fff, 0 3px 6px rgba(0,0,0,.35)}   /* 白い縁取りの文字 */
 #rcp .bs-pop.dmg, #rcp-modals .bs-pop.dmg{color:#d6453d} #rcp .bs-pop.heal, #rcp-modals .bs-pop.heal{color:#18a35a} #rcp .bs-pop.mp, #rcp-modals .bs-pop.mp{color:#2a74cf} #rcp .bs-pop.arm, #rcp-modals .bs-pop.arm{color:#4f6470}
-#rcp .bs-pop.san, #rcp-modals .bs-pop.san{color:#7b3fc4} #rcp .bs-pop.maru, #rcp-modals .bs-pop.maru{color:#c98a00} #rcp .bs-pop.buff, #rcp-modals .bs-pop.buff{color:#e0700f; font-size:19px} #rcp .bs-pop.miss, #rcp-modals .bs-pop.miss{color:#123b4f; font-size:19px}
+#rcp .bs-pop.calc, #rcp-modals .bs-pop.calc{color:#123b4f; font-size:15px; background:#fff8e6} #rcp .bs-pop.san, #rcp-modals .bs-pop.san{color:#7b3fc4} #rcp .bs-pop.maru, #rcp-modals .bs-pop.maru{color:#c98a00} #rcp .bs-pop.buff, #rcp-modals .bs-pop.buff{color:#e0700f; font-size:19px} #rcp .bs-pop.miss, #rcp-modals .bs-pop.miss{color:#123b4f; font-size:19px}
 @keyframes pyon{0%{opacity:0; transform:translateY(14px) scale(.4)} 60%{opacity:1; transform:translateY(-6px) scale(1.15)} 100%{transform:none}}
 @media (max-width:540px){
   #rcp .pl-cap, #rcp-modals .pl-cap{height:clamp(170px, 30vh, 220px)}
@@ -1251,7 +1267,7 @@ body[data-page="receipt"] #rcp{flex:1; min-height:0; display:flex; flex-directio
 #rcp .fxc, #rcp-modals .fxc{display:inline-block; font-size:11px; line-height:1.5; padding:0 6px; margin:1px 3px 1px 0; border-radius:5px; background:#eef4f7; color:#123b4f; white-space:nowrap}
 #rcp .fxc.dmg, #rcp-modals .fxc.dmg{background:#fde7e4; color:#a8322a} #rcp .fxc.hp, #rcp-modals .fxc.hp, #rcp .fxc.dbl, #rcp-modals .fxc.dbl{background:#e3f6ea; color:#167a45} #rcp .fxc.mp, #rcp-modals .fxc.mp{background:#e5effd; color:#245fa8} #rcp .fxc.san, #rcp-modals .fxc.san{background:#efe6fb; color:#6b36ad}
 #rcp .fxc.arm, #rcp-modals .fxc.arm{background:#e9eef0; color:#4f6470} #rcp .fxc.st, #rcp-modals .fxc.st{background:#3b4a52; color:#fff} #rcp .fxc.dodge, #rcp-modals .fxc.dodge, #rcp .fxc.shock, #rcp-modals .fxc.shock{background:#fff; border:1px solid var(--line)}
-#rcp .fxc.cv, #rcp-modals .fxc.cv{background:#fff4d6; color:#8a5d00} #rcp .fxc.chk, #rcp-modals .fxc.chk{background:#d6453d; color:#fff; font-weight:700} #rcp .fxc.miss, #rcp-modals .fxc.miss{outline:1px dashed #d6453d}
+#rcp .fxc.cv, #rcp-modals .fxc.cv{background:#fff4d6; color:#8a5d00} #rcp .fxc .bon, #rcp-modals .fxc .bon{color:#b3261e; font-weight:700} #rcp .fxc.kj, #rcp-modals .fxc.kj{background:#eaf3ff; color:#1d4f8f} #rcp .fxc.chk, #rcp-modals .fxc.chk{background:#d6453d; color:#fff; font-weight:700} #rcp .fxc.miss, #rcp-modals .fxc.miss{outline:1px dashed #d6453d}
 #rcp td.note .nt, #rcp-modals td.note .nt{color:#3b4a52}
 #rcp tr.chkr td, #rcp-modals tr.chkr td{background:#fff6f4}
 /* 状態: 気絶は暗く、戦闘不能・死亡はさらに薄く */
@@ -1287,6 +1303,8 @@ body[data-page="receipt"] #rcp{flex:1; min-height:0; display:flex; flex-directio
 #rcp .fxr input.fx-sk, #rcp-modals .fxr input.fx-sk{width:70px}
 
 #rcp .fxr.grp, #rcp-modals .fxr.grp{background:#f4f9ff}
+#rcp .fx-u, #rcp-modals .fx-u{border:1px solid var(--line); background:#fff; color:var(--muted); border-radius:6px; padding:1px 7px; font-size:12px; cursor:pointer} #rcp .fx-u.on, #rcp-modals .fx-u.on{background:#7b8a93; color:#fff; border-color:#7b8a93}
+#rcp .chkw, #rcp-modals .chkw{display:flex !important; flex-wrap:wrap; align-items:center; gap:6px 12px} #rcp .chkw .chk, #rcp-modals .chkw .chk{flex:none} #rcp .chkw input[type=text], #rcp-modals .chkw input[type=text]{flex:1; min-width:200px}
 #rcp .fx-sp, #rcp-modals .fx-sp{border:1px dashed var(--accent); background:#fff; color:#0f6f93; border-radius:999px; padding:1px 9px; font-size:12px; cursor:pointer}
 #rcp .fxr .fx-dd, #rcp-modals .fxr .fx-dd, #rcp .fxr .fx-idea, #rcp-modals .fxr .fx-idea{display:inline-flex; align-items:center; gap:4px}
 #rcp .fxr .fx-dd[hidden], #rcp-modals .fxr .fx-dd[hidden], #rcp .fxr .fx-idea[hidden], #rcp-modals .fxr .fx-idea[hidden]{display:none}
