@@ -1299,6 +1299,13 @@ body[data-page="receipt"] #rcp{flex:1; min-height:0; display:flex; flex-directio
 #rcp .radj, #rcp-modals .radj{color:#c98a00; font-weight:700; margin-left:2px}
 #rcp .bs-roll .radj, #rcp-modals .bs-roll .radj{font-size:.8em}
 
+#rcp .prew, #rcp-modals .prew{display:flex; flex-wrap:wrap; align-items:center; gap:6px; border:1px dashed var(--line); border-radius:10px; padding:6px 10px; background:#fbfdfe}
+#rcp .prew[hidden], #rcp-modals .prew[hidden], #rcp .prea[hidden], #rcp-modals .prea[hidden]{display:none}
+#rcp .prew #e-pres, #rcp-modals .prew #e-pres{width:90px} #rcp .prew #e-prer, #rcp-modals .prew #e-prer{width:70px}
+#rcp .rbs.rx-sm button, #rcp-modals .rbs.rx-sm button{min-width:30px; padding:2px 6px; font-size:13px}
+#rcp .lnkb, #rcp-modals .lnkb{border:0; background:none; color:#0f6f93; cursor:pointer; font-size:12px; padding:0}
+#rcp td.roll .pre, #rcp-modals td.roll .pre{display:block; font-size:10px; color:#4f6470; white-space:nowrap} #rcp td.roll .pre.ng, #rcp-modals td.roll .pre.ng{color:#a8322a}
+
 /* 一括置換 */
 #rcp-modals .rpl-ck{display:flex; flex-wrap:wrap; gap:4px 14px}
 #rcp-modals .rpl-n{font-size:13px; min-height:1.4em; margin:10px 0 0}
