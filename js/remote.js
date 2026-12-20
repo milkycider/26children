@@ -15,7 +15,7 @@ const RC_ROWS = [
   { k:"mp",    label:"MP",   steps:30,  neg:true, max:L => L.mpMax, get:L => L.mp, showMax:true },
   { k:"armor", label:"装甲", steps:30,            max:() => 99,     get:armorNum, put:n => n > 0 ? String(n) : "",
     na:L => `「${L.armor}」は文字を含むので、データ一覧の「R」から変更してください` },
-  { k:"maru",  label:"〇",   steps:10,  max:() => 99, get:L => L.maru ?? 0 },
+  { k:"maru",  label:"〇",   steps:10,  free:true, max:() => 99, get:L => L.maru ?? 0 },
   { k:"stk",   label:"残り", steps:30,  max:() => 99, get:L => L.stk ?? 0, only:ho => !!CNT_DEFS[ho], name:ho => CNT_DEFS[ho].k + "(" + CNT_DEFS[ho].n + ")" },
 ];
 const rowsFor = ho => RC_ROWS.filter(r => !r.only || r.only(ho));   // HOによって出す行(残り回数はHO2・HO15だけ)
@@ -38,7 +38,7 @@ function rcCalc(L, row){
   if(cur === null || cur === undefined) return { cur:null, next:null, d:0 };
   const max = row.max(L);
   const raw = cur + want, below = want < 0 && raw < 0;          // 今回の減少で0を下回る
-  const next = below ? (row.neg && rc.neg[row.k] ? Math.max(RC_MIN, raw) : Math.min(cur, 0) < 0 ? Math.max(RC_MIN, raw) : 0) : raw;
+  const next = below ? (row.free ? Math.max(RC_MIN, raw) : row.neg && rc.neg[row.k] ? Math.max(RC_MIN, raw) : Math.min(cur, 0) < 0 ? Math.max(RC_MIN, raw) : 0) : raw;
   return { cur, next, d:next - cur, max, below, raw:Math.max(RC_MIN, raw) };
 }
 

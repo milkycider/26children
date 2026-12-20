@@ -225,6 +225,20 @@ function migZombie(bs){
    出目のない行の下に、同じ人の判定の行(割り込み)があれば、その行は「親」。親の結果は、判定がすべて成功したときだけ効く
    (HO26 ゾンビ: 親「HO：ゾンビ」の下に「DEX×5」「噛みつき」。どちらが先でもよい) */
 const lv = e => e && e.sub ? (e.sub === true ? 1 : +e.sub || 1) : 0;
+/* ツリーの親: すぐ上の、1段浅い行 */
+function treeParent(es, i){ const L = lv(es[i]); if(!L) return -1; for(let j = i - 1; j >= 0; j--) if(lv(es[j]) < L) return j; return -1; }
+const dmgTo = (e, w) => (e.fx || []).some(f => fxKey(f.w) === w && (f.k === "dmg" || f.k === "dodge" && f.v === 0));
+/* ダメージ軽減(かばわれた人): 親の行 → { 人: 引く数 }。親の行のダメージを計算するときに引く */
+function redMap(b){
+  const m = new Map(); m.miss = new Set();
+  b.rounds.forEach(r => r.entries.forEach((e, i) => (e.fx || []).forEach(f => {
+    if(f.k !== "red" || !hasV(f.v) || !okRes(e)) return;
+    const p = treeParent(r.entries, i); if(p < 0 || !tgtToksW(f, e).some(w => dmgTo(r.entries[p], w))){ m.miss.add(e); return; }
+    const P = r.entries[p], o = m.get(P) || {}; tgtToksW(f, e).forEach(w => { o[w] = (o[w] || 0) + +f.v; }); m.set(P, o);
+  })));
+  return m;
+}
+const tgtToksW = (f, e) => f.w === TG_ALL ? tgtToks(e.tgt).map(fxKey) : f.w === ALL ? HO.map(h => "ho" + h.ho) : [fxKey(f.w)];
 const TWO_STEP = [{ ho:26, re:/^HO：ゾンビ/, checks:["DEX×5", "噛みつき"] }];
 const PARENT_OK = new WeakMap(), PARENT_LAST = new WeakMap();
 const hasRoll = e => e.roll !== undefined || !!e.res;
@@ -289,6 +303,20 @@ function migAnimal(bs){
     const m = /(?:動物召喚\s*)?(\d+)\s*匹(?:召喚)?|動物\s*\+\s*(\d+)/.exec(e.note || "");
     e.fx.unshift({ w:"B", k:"stk", ...(m ? { v:+(m[1] || m[2]) } : {}) }); n++;
     if(m){ e.note = (e.note.slice(0, m.index) + e.note.slice(m.index + m[0].length)).replace(/\s+/g, " ").trim(); if(!e.note) delete e.note; }
+  })));
+  return n;
+}
+function migCover(bs){
+  let n = 0;
+  bs.forEach(b => b.rounds.forEach(r => r.entries.forEach((e, i) => {
+    if(!isKabau(e.act || "") || !okRes(e) || !e.sub) return;
+    const fx = e.fx || []; if(fx.some(f => f.k === "red")) return;
+    const pt = tgtToks(e.tgt)[0], me = fxTok(whoKey(e)), kd = fx.find(f => f.k === "dmg" && f.w === me && hasV(f.v)); if(!pt || !kd) return;
+    const p = treeParent(r.entries, i); if(p < 0) return;
+    const P = r.entries[p], pf = (P.fx || []).find(f => f.w === pt && (f.k === "dmg" || f.k === "dodge" && f.v === 0)); if(!pf) return;
+    const key = pf.k === "dmg" ? "v" : "d";
+    if(!hasV(pf[key])){ pf[key] = +kd.v; delete pf.u; }                         /* 元の行のダメージが空なら、かばった人が受けた数 */
+    fx.push({ w:pt, k:"red", v:Math.min(+kd.v, +pf[key]) }); e.fx = fx; n++;
   })));
   return n;
 }
@@ -365,7 +393,7 @@ function addHoken(bs = db.battles){
   }));
   return n;
 }
-function normAll(bs = db.battles, hoken = true){ simClear(); let n = 0; bs.forEach(b => b.rounds.forEach(r => r.entries.forEach(e => { if(e.tgt){ const t = normTgt(e.tgt); if(t !== e.tgt){ e.tgt = t; n++; } } if(!e.act) return; const v = normAct(e.act, e.ho, e); if(v !== e.act){ e.act = v; n++; } }))); return n + migNames(bs) + migShort(bs) + migJoker(bs) + migKabau(bs) + (hoken ? addHoken(bs) : 0) + migFx(bs) + migKinds(bs) + migZombie(bs) + migPre(bs) + migDodge(bs) + migStock(bs) + migBuff(bs) + migRaw(bs) + migPow(bs) + migAnimal(bs) + bs.reduce((a, b) => a + foeSync(b), 0); }
+function normAll(bs = db.battles, hoken = true){ simClear(); let n = 0; bs.forEach(b => b.rounds.forEach(r => r.entries.forEach(e => { if(e.tgt){ const t = normTgt(e.tgt); if(t !== e.tgt){ e.tgt = t; n++; } } if(!e.act) return; const v = normAct(e.act, e.ho, e); if(v !== e.act){ e.act = v; n++; } }))); return n + migNames(bs) + migShort(bs) + migJoker(bs) + migKabau(bs) + (hoken ? addHoken(bs) : 0) + migFx(bs) + migKinds(bs) + migZombie(bs) + migPre(bs) + migDodge(bs) + migStock(bs) + migBuff(bs) + migRaw(bs) + migPow(bs) + migAnimal(bs) + migCover(bs) + bs.reduce((a, b) => a + foeSync(b), 0); }
 
 /* ===================================================================
    結果(fx): 行動の結果を「誰に × 何が × いくつ」で記録する。再生の計算はここだけを見る。
@@ -375,6 +403,7 @@ function normAll(bs = db.battles, hoken = true){ simClear(); let n = 0; bs.forEa
    =================================================================== */
 const FX_KINDS = [
   { k:"dodge", n:"回避",           t:"dodge", d:"失敗ならダメージも入れられます(受けた時の数字。軽減 → 装甲 → HP の順に自動で引きます)" },
+  { k:"red",   n:"ダメージ軽減",   t:"pos",   d:"かばう・HO2 の動物などで、かばわれた人に。ぶら下がっている元の行(ツリーの親)の、その人へのダメージから引きます" },
   { k:"dmg",   n:"ダメージ",       t:"num",   d:"受けた時の数字(軽減前)。軽減 → 装甲 → HP の順に自動で引きます" },
   { k:"pow",   n:"POW対抗",        t:"pow",   d:"対抗の結果で起きることは、別の行で入れて「いつ」を選びます(「＋失敗したときの結果」)" },
   { k:"sanc",  n:"SANc",           t:"sanc",  d:"成否と減少。「SANcの値」が数字なら減少は自動で入ります" },
@@ -420,6 +449,7 @@ function fxText0(f, withWho = true){
   const sg = v => (v > 0 ? "+" : "") + v, who = withWho ? fxWho(f.w) + " " : "", q = hasV(f.v) ? f.v : f.u ? "(不明)" : "?", idea = f.i === 1 ? "→発狂" : f.i === 0 ? "(発狂なし)" : "";
   switch(f.k){
     case "dmg":   return `${who}ダメージ${q}`;
+    case "red":   return `${who}ダメージ軽減${q}`;
     case "dodge": return `${who}${f.s && f.s !== "回避" ? f.s + "で" : ""}回避${f.v ? "成功" : "失敗"}${!f.v && hasV(f.d) ? "→ダメージ" + f.d : ""}`;
     case "pow":   return `${who}POW対抗${f.v === 1 ? "成功" : f.v === 0 ? "失敗" : "?"}`;
     case "sanc":  return `${who}SANc${f.v === 1 ? "成功" : f.v === 0 ? "失敗" : "?"}${hasV(f.d) ? " -" + f.d : ""}${idea}`;
@@ -443,7 +473,7 @@ function fxText0(f, withWho = true){
   }
   return who + f.k;
 }
-const fxMissing = f => !f.u && ["dmg", "sanD", "sanU", "hpU", "hpD", "mpD", "mpU", "armU", "armD", "roll", "maru", "stk", "set"].includes(f.k) && !hasV(f.v) || f.k === "copy" && !f.f || (f.k === "st" || f.k === "buff") && !f.s;
+const fxMissing = f => !f.u && ["red", "dmg", "sanD", "sanU", "hpU", "hpD", "mpD", "mpU", "armU", "armD", "roll", "maru", "stk", "set"].includes(f.k) && !hasV(f.v) || f.k === "copy" && !f.f || (f.k === "st" || f.k === "buff") && !f.s;
 function okRes(e){ if(PARENT_OK.has(e)) return PARENT_OK.get(e); if(e.pre && e.pre.res && !(e.pre.res === "o" || e.pre.res === "C")) return false; return e.res === "o" || e.res === "C" || !e.res && e.roll === undefined; }
 
 /* ===== 攻撃の種類(武器で決まる): touch = 肉体・近接(タッチ) / range = 投擲・弓など(遠距離) / other = 砲など ===== */
@@ -496,9 +526,9 @@ function simNew(b){
       : { hp:svMax(h.ho, "hp") ?? st.hp, mp:svMax(h.ho, "mp") ?? st.mp, san:svMax(h.ho, "san") ?? st.san, arm:0, stk:0, hpMax:svMax(h.ho, "hp") ?? st.hp, mpMax:svMax(h.ho, "mp") ?? st.mp, ko:"", dead:false, down:false, zb:0, mad:false, noKo:false, tr:0, kj:0, unk:{} };
     SV_K.forEach(k => { if(s[k] !== undefined && s[k] !== null){ a[k] = s[k]; delete a.unk[k]; } });
     v[key] = a; });
-  return { v, en:{}, lastLoss:{}, lastDmg:{}, radj:rollAdj(b), bon:new Map() };
+  return { v, en:{}, lastLoss:{}, lastDmg:{}, radj:rollAdj(b), bon:new Map(), red:redMap(b) };
 }
-const simCopy = S => { const { radj, bon, ...x } = S; return JSON.parse(JSON.stringify(x)); };
+const simCopy = S => { const { radj, bon, red, ...x } = S; return JSON.parse(JSON.stringify(x)); };
 /* 対象の欄 → 1人ずつ(頭文字・名前。「全員」は探索者全員) */
 function tgtToks(tgt){
   const out = [];
@@ -532,6 +562,8 @@ function simStep(S, e, k){
   if(AB && S.bon) S.bon.set(e._src || e, AB);
   const isFoe = w => !/^ho\d+$/.test(w);
   const boost = (w, n) => { if(!AB || w === k) return n; const to = bonusCalc(AB, n, isFoe(w)); if(to !== n) add(w, `${n}${AB.mul > 1 && isFoe(w) ? "×2" : ""}${AB.add ? "+" + AB.add : ""} → ${to}`, "calc"); return to; };
+  const RED = S.red && S.red.get(e._src || e), redUsed = {};
+  const cover = (w, n) => { const r = RED && RED[w]; if(!r || redUsed[w]) return n; redUsed[w] = 1; const c = Math.min(r, n); if(c) add(w, `かばわれて -${c}`, "arm"); return n - c; };
   const unk = (w, a, st) => { if(a){ a.unk = a.unk || {}; a.unk[st] = 1; } add(w, `${st.toUpperCase()}不明`, "warn"); };
   if(e.ho === 2 && me && /動物攻撃|ダメージ軽減/.test(act) && okRes(e) && !(me.stk > 0)) add(k, "動物がいない?", "ask");
   if(e.ho === 2 && me && /動物攻撃/.test(act) && okRes(e) && me.stk > 0) add(k, `動物 ${me.stk}匹`, "buff");
@@ -566,12 +598,17 @@ function simStep(S, e, k){
     }
     if(fxMissing(f)){ add(w, fxText(f, false), "warn"); return; }
     switch(f.k){
-      case "dmg": if(f.u){ unk(w, a, "hp"); break; } dmg(w, a, boost(w, n)); break;
+      case "dmg": if(f.u){ unk(w, a, "hp"); break; } dmg(w, a, cover(w, boost(w, n))); break;
+      case "red": {                                                    // ダメージ軽減: 親の行で引いてある。親にその人へのダメージがなければ確認
+        if(!okRes(e)) break;
+        if(S.red && S.red.miss && S.red.miss.has(e._src || e)){ add(w, "元の行にこの人へのダメージがない?", "warn"); break; }
+        add(w, `ダメージ軽減 ${n}`, "arm"); break;
+      }
       case "dodge":                                                    // 回避(水泳などの技能でも)。失敗ならダメージも
         if(f.v !== 0 && f.v !== 1){ add(w, "回避の成否?", "warn"); break; }
         add(w, f.v ? "回避!" : `${f.s && f.s !== "回避" ? f.s + " " : ""}回避失敗`, f.v ? "miss" : "dmgs");
         if(isFoe(w) && S.en[w] && S.en[w].yk) add(w, `技能-${S.en[w].yk}%中`, "buff");
-        if(!f.v){ if(hasV(f.d)) dmg(w, a, boost(w, +f.d)); else if(f.u) unk(w, a, "hp"); else add(w, "ダメージ?", "ask"); }
+        if(!f.v){ if(hasV(f.d)) dmg(w, a, cover(w, boost(w, +f.d))); else if(f.u) unk(w, a, "hp"); else add(w, "ダメージ?", "ask"); }
         break;
       case "sanc": {                                                   // SANc: 成否 → 減少(SANcの値が数字なら自動)
         if(f.v !== 0 && f.v !== 1){ add(w, "SANcの成否?", "warn"); break; }
@@ -715,7 +752,7 @@ function fxAuto(e, ctx = {}){
   else if(e.ho === 26 && /ゾンビ/.test(act)) each(w => { out.push({ w, k:"st", s:"疑似ゾンビ付与" }); out.push({ w, k:"dmg" }); });   /* DEX×5 と噛みつきの両方に成功したとき */
   else if(e.ho === 9 && /気絶回避/.test(act)) (toks.length ? toks : [me]).forEach(w => out.push({ w, k:"st", s:"気絶回避" }));
   else if(e.ho === 2 && /動物召喚/.test(act)) out.push({ w:me, k:"stk" });                       /* 呼んだ数(1d10)を入れる。今いる数に足す */
-  else if(e.ho === 2 && /ダメージ軽減/.test(act)) out.push({ w:me, k:"stk" });                    /* 軽減に使った数を「-3」のように */
+  else if(e.ho === 2 && /ダメージ軽減/.test(act)){ out.push({ w:me, k:"stk" }); if(toks[0]) out.push({ w:toks[0], k:"red" }); }   /* 使った動物の数: ストックに「-3」、守った人の軽減に「3」 */
   else if(e.ho === 2 && /動物攻撃/.test(act)) { if(grp) out.push({ w:grp, k:"dodge", ...(ctx.stk2 > 0 ? { d:ctx.stk2 } : {}) }); }   /* ダメージ = 動物の数×1 */
   else if(e.ho === 15 && /保険適用/.test(act)){ out.push({ w:me, k:"stk", v:-1 }); each(w => out.push({ w, k:"sanD" })); }
   else if(e.ho === 15 && /保険起動/.test(act)) out.push({ w:me, k:"set", s:"stk", ...(e.mp ? { v:e.mp } : {}) });   /* 保険起動: ストック = 消費MP(重ねがけはしない) */
@@ -729,7 +766,7 @@ function fxAuto(e, ctx = {}){
   else if(e.ho === 23 && /逆鱗/.test(act)) { if(toks[0]) out.push({ w:toks[0], k:"rev" }); }
   else if(e.ho === 19 && /出目減少/.test(act)) { if(toks[0]) out.push({ w:toks[0], k:"roll" }); }
   else if(act === "SANc") { if(grp) out.push({ w:grp, k:"sanc" }); }
-  else if(isKabau(act) && ok) out.push({ w:me, k:"dmg" });
+  else if(isKabau(act) && ok){ const pt = toks[0], d = ctx.kbD; out.push({ w:me, k:"dmg", ...(hasV(d) ? { v:d } : {}) }); if(pt && pt !== me) out.push({ w:pt, k:"red", ...(hasV(d) ? { v:d } : {}) }); }   /* 分け合うときは、それぞれの数を直す */
   else if(/応急手当|医学|回復|CBRB/.test(act)) { if(grp) out.push({ w:grp, k:"hpU" }); }
   else if(ATK_RE.test(act) || /^HO：攻撃/.test(act)) { if(grp) out.push({ w:grp, k:"dodge" }); }
   else { const bf = [[/攻撃バフ/, "攻撃↑"], [/移動バフ/, "移動↑"], [/移動阻害/, "移動×"], [/技能デバフ/, "技能↓"], [/ステータス開示/, "開示"], [/行動阻害/, "阻害"]].find(([r]) => r.test(act)); if(bf && grp) out.push({ w:grp, k:"buff", s:bf[1] }); }
@@ -1085,7 +1122,7 @@ function openEd(rn, i, at){
   if(i !== null){ fill("e-dex", e.dex); fill("e-from", e.from); fill("e-to", e.to); fill("e-mp", e.mp); fill("e-act", e.act); fill("e-roll", e.roll); fill("e-tgt", e.tgt); fill("e-note", e.note); document.getElementById("e-sub").checked = !!e.sub; document.getElementById("e-subd").value = String(Math.min(3, Math.max(1, lv(e)))); edRes = e.res0 || e.res || ""; }
   else { ["e-dex","e-from","e-to","e-mp","e-act","e-roll","e-tgt","e-note"].forEach(id => fill(id, "")); document.getElementById("e-sub").checked = false; document.getElementById("e-subd").value = "1"; edRes = ""; autoFill(); }
   ["e-up","e-down","e-ins","e-insub","e-del"].forEach(id => document.getElementById(id).hidden = i === null);
-  edFx = i !== null ? JSON.parse(JSON.stringify(e.fx || [])) : []; edCv = i !== null ? e.cv || "" : ""; edCvTo = i !== null && e.cv ? e.res || "o" : ""; edKj = i !== null ? e.kj || "" : "";
+  edFx = i !== null ? JSON.parse(JSON.stringify(e.fx || [])) : []; edCv = i !== null ? e.cv || "" : ""; edCvTo = i !== null && e.cv ? e.res || "o" : ""; edKj = i !== null ? e.kj || "" : ""; edAutoSig = "";
   document.getElementById("e-chk").checked = !!(i !== null && e.chk); document.getElementById("e-chkm").value = i !== null && typeof e.chk === "string" ? e.chk : "";
   { const sv = (i !== null && e.sanc || "").split("/"); document.getElementById("e-sanc0").value = sv[0] || ""; document.getElementById("e-sanc1").value = sv[1] || ""; }
   syncWho(); drawRes(); tgtToggle(false); actToggle(false); cvDraw(); fxDraw(); sancShow();
@@ -1137,7 +1174,7 @@ function readEd(preview){
   return e;
 }
 function saveEd(next){
-  if(!edFx.length){ const a = fxAuto(readEd(true), edCtx()); if(a.length) edFx = a; }   /* 対象を入れてすぐ保存したときも、自動の結果を入れる */
+  if(!edFx.length || fxUntouched()){ const a = fxAuto(readEd(true), edCtx()); if(a.length) edFx = a; }   /* 対象を入れてすぐ保存したときも、自動の結果を入れる */
   const b = B(), r = b.rounds.find(x => x.n === edAt.r), e = readEd();
   if(!e.ho && !e.name){ toast("行動者を選ぶか、名前を入れてください"); return; }
   if(e.fx.some(f => fxMissing(f) || !f.w) && !confirm("値や「誰に」が空の結果があります。このまま保存しますか?(再生では計算されません)")) return;
@@ -1374,7 +1411,7 @@ document.addEventListener("click", e => {
   if(t.id === "f-sub"){ ui.sub = !ui.sub; t.setAttribute("aria-pressed", ui.sub); draw(); return; }
   if(t.id === "f-face"){ ui.face = !ui.face; t.setAttribute("aria-pressed", ui.face); draw(); return; }
   /* 入力フォームの中 */
-  const rb = t.closest("#e-res button"); if(rb){ edRes = rb.dataset.r; drawRes();
+  const rb = t.closest("#e-res button"); if(rb){ edRes = rb.dataset.r; drawRes(); if(fxUntouched() && fxReauto()) return;
     /* 探索者が振ったPOW対抗: 本人の結果の成否を、成否のボタンに合わせる */
     const me = edMe(), pw = edFx.filter(f => f.k === "pow" && f.w === me && /^[A-Z]$/.test(me)); if(pw.length && edRes){ pw.forEach(f => { f.v = edRes === "o" || edRes === "C" ? 1 : 0; }); fxDraw(); }
     return; }
@@ -2020,7 +2057,10 @@ document.getElementById("sv-f").addEventListener("submit", e => {
 });
 
 /* ===== 入力画面: 結果の欄 ===== */
-let edFx = [], edCv = "", edKj = "";
+let edFx = [], edCv = "", edKj = "", edAutoSig = "";
+/* 自動で入れた結果に手を加えていなければ、行動・対象・成否が変わったときに入れ直す */
+const fxUntouched = () => !!edAutoSig && JSON.stringify(edFx) === edAutoSig;
+function fxReauto(){ if(edFx.length && !fxUntouched()) return false; const a = fxAuto(readEd(true), edCtx()); if(!a.length || JSON.stringify(a) === JSON.stringify(edFx)) return false; edFx = a; edAutoSig = JSON.stringify(a); fxDraw(); return true; }
 function edToks(){                                            // 対象の欄 → 1人ずつ(頭文字・名前)
   const out = [];
   tgtSplit(normTgt(document.getElementById("e-tgt").value.trim()) || "").forEach(t => { if(t === ALL){ out.push(ALL); return; } if(isHoTok(t)) t.replace(/\(\d+\)$/, "").split("→").forEach(g => [...g].forEach(c => out.push(c))); else out.push(t); });
@@ -2114,7 +2154,10 @@ function fxQuick(q){
   if(m){ edFx.push(m); fxDraw(); }
 }
 function edDraft(){ return readEd(true); }
-function edCtx(){ try { const b = B(), r = b.rounds.find(x => x.n === edAt.r), idx = edAt.i !== null ? edAt.i : (edAt.at ?? r.entries.length); const S = simBefore(b, edAt.r, idx); return { stk2:(S.v.ho2 || {}).stk || 0 }; } catch(x){ return {}; } }                      // プレビュー用: 今の入力内容
+function edCtx(){ try { const b = B(), r = b.rounds.find(x => x.n === edAt.r), idx = edAt.i !== null ? edAt.i : (edAt.at ?? r.entries.length); const S = simBefore(b, edAt.r, idx);
+    let kbD; const pt = edToks()[0];
+    if(pt) for(let j = idx - 1; j >= 0; j--){ const P = r.entries[j], f = (P.fx || []).find(g => g.w === pt && (g.k === "dmg" && hasV(g.v) || g.k === "dodge" && g.v === 0 && hasV(g.d))); if(f){ kbD = f.k === "dmg" ? +f.v : +f.d; break; } if(!P.sub) break; }
+    return { stk2:(S.v.ho2 || {}).stk || 0, kbD }; } catch(x){ return {}; } }                      // プレビュー用: 今の入力内容
 /* 計算のプレビュー: この行の前までを計算して、この行で何が起きるか */
 function simBefore(b, rn, idx){
   const S = simNew(b);
@@ -2139,7 +2182,8 @@ function fxPrev(){
   const many = keys.length > 6, shown = many ? keys.slice(0, 4) : keys;   /* 全員などで多いときは、最初の数人だけ */
   const nm = x => esc(fxTok(x.who) ? fxWho(fxTok(x.who)) + " " : "") + esc(x.t);
   const atkLine = at ? `<div class="hint">攻撃の種類: ${ATK_NAME[at]}${AB && AB.src.length ? ` ／ <b>ダメージの補正: ${AB.src.join("・")}</b>(ダメージは素の値を入れてください。補正は自動で足します)` : ""}</div>` : "";
-  box.innerHTML = atkLine + (keys.length ? `<div class="fxp-h">この行のあと(再生での計算)</div>` + shown.map(line).join("") + (many ? `<div class="hint">…ほか ${keys.length - shown.length}人</div>` : "") : "")
+  const reds = (e.fx || []).filter(f => f.k === "red" && hasV(f.v) && f.w), redLine = reds.length ? `<div class="hint">ダメージ軽減は、ぶら下がっている元の行のダメージから引きます(${reds.map(f => esc(fxWho(f.w)) + " -" + f.v).join("、")})。下の値は元の行で引く前のものです。保存すると反映されます</div>` : "";
+  box.innerHTML = atkLine + redLine + (keys.length ? `<div class="fxp-h">この行のあと(再生での計算)</div>` + shown.map(line).join("") + (many ? `<div class="hint">…ほか ${keys.length - shown.length}人</div>` : "") : "")
     + (e.ho === 15 && S.v.ho15 ? `<div class="hint">O'Bannon のストック: ${before.ho15.stk} → ${S.v.ho15.stk}</div>` : "")
     + (warn.length ? `<div class="fxp-w">入れ忘れ: ${warn.slice(0, 8).map(nm).join("、")}${warn.length > 8 ? ` ほか${warn.length - 8}件` : ""}</div>` : "")
     + (ask.length ? `<div class="fxp-a">確認: ${ask.slice(0, 8).map(nm).join("、")}${ask.length > 8 ? ` ほか${ask.length - 8}件` : ""}</div>` : "");
@@ -2171,7 +2215,7 @@ function fxBind(){
   document.getElementById("fx-autob").addEventListener("click", () => {
     const a = fxAuto(readEd(true), edCtx()); if(!a.length){ toast("この行動には、自動で入る結果がありません"); return; }
     if(edFx.length && !confirm("今の結果を、自動の結果で置きかえますか?")) return;
-    edFx = a; fxDraw();
+    edFx = a; edAutoSig = JSON.stringify(a); fxDraw();
   });
   document.getElementById("e-kjw").addEventListener("click", ev => { const b = ev.target.closest("[data-kj]"); if(!b) return; edKj = edKj === b.dataset.kj ? "" : b.dataset.kj; kjDraw(); fxPrev(); });
   document.getElementById("e-chkm").addEventListener("input", ev => { if(ev.target.value.trim()) document.getElementById("e-chk").checked = true; });
@@ -2183,8 +2227,12 @@ function fxBind(){
   });
   /* 行動・対象・MPが決まったら、結果を自動で入れる(結果が空のときだけ) */
   ["e-act", "e-tgt", "e-mp"].forEach(id => document.getElementById(id).addEventListener("change", () => {
-    if(!edFx.length){ const a = fxAuto(readEd(true), edCtx()); if(a.length){ edFx = a; fxDraw(); return; } }
+    if(fxReauto()) return;
     fxWhoRefresh(); fxPrev();                                     // 入力中の欄は描き直さない(選択肢だけ入れかえる)
+  }));
+  /* 入力中にも(少し待って)入れ直す: 欄を離れた瞬間に描き直すと、押した先の欄が消えてしまうため */
+  ["e-act", "e-tgt", "e-mp"].forEach(id => document.getElementById(id).addEventListener("input", () => {
+    clearTimeout(fxReauto._t); fxReauto._t = setTimeout(() => { if(edAt && (!edFx.length || fxUntouched())){ const a = fxAuto(readEd(true), edCtx()); if(a.length && JSON.stringify(a) !== JSON.stringify(edFx)){ edFx = a; edAutoSig = JSON.stringify(a); fxDraw(); } } }, 350);
   }));
   ["e-sanc0", "e-sanc1"].forEach(id => document.getElementById(id).addEventListener("input", () => { document.querySelectorAll("#fx-list .fxr").forEach(r => { const f = edFx[+r.dataset.i]; if(f && f.k === "sanc"){ const ide = r.querySelector(".fx-idea"), L = fxLoss(f); if(ide) ide.hidden = !(L !== null && L >= 5); } }); }));
   document.getElementById("edf").addEventListener("input", ev => { if(!ev.target.closest("#fx-list")) { clearTimeout(fxPrev._t); fxPrev._t = setTimeout(fxPrev, 150); } });

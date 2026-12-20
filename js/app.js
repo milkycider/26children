@@ -27,7 +27,7 @@ const liveOf = ho => live[ho] || (live[ho] = { san:null, base:null, insane:false
 const LIVE_MAX = { san:99, base:99, hp:999, hpMax:999, mp:999, mpMax:999, maru:99, stk:99 };   // 各項目の上限(0〜上限の整数)
 const indOf = base => (base === null || base === undefined) ? null : base - Math.ceil(base / 5);   // 不定ライン = 開始時SAN − その1/5(端数切り上げ)。SANがこの値以下になると不定
 const toVal = (v, max = 99, min = 0) => { if(v === "" || v === null || v === undefined || v === "-") return null; const n = Math.round(Number(v)); return isNaN(n) ? null : Math.max(min, Math.min(max, n)); };
-const LIVE_MIN = { san:-99, hp:-99, mp:-99 };   // SAN・HP・MPの現在値はマイナスも入れられる(0を下回る減少・そこからの回復)
+const LIVE_MIN = { san:-99, hp:-99, mp:-99, maru:-99 };   // SAN・HP・MPの現在値と〇はマイナスも入れられる
 try { const o = JSON.parse(localStorage.getItem(LIVE_KEY) || "{}"); Object.keys(o).forEach(k => Object.assign(liveOf(+k), o[k])); } catch(e){}
 function persistLocal(){ try { localStorage.setItem(LIVE_KEY, JSON.stringify(live)); } catch(e){} }
 /* HP・MPの現在値に応じた表示: 空欄=通常 / 最大より減っている=現在値が青字 / 最大の1/2以下=黄 / 1/4以下=赤 / 0=灰。最大が空欄のときは初期値(HP=(CON+SIZ)/2切り上げ, MP=POW)で判定 */
@@ -139,7 +139,7 @@ async function initFirebase(){
       snap.docChanges().forEach(ch => {
         const ho = parseInt(ch.doc.id.replace("HO", ""), 10); if(!ho) return;
         const x = ch.doc.data();
-        setLive(ho, { san:toVal(x.san, 99, -99), base:toVal(x.base), insane:!!x.insane, hp:toVal(x.hp, 999, -99), hpMax:toVal(x.hpMax, 999), mp:toVal(x.mp, 999, -99), mpMax:toVal(x.mpMax, 999), sk:cleanSk(x.sk), img:isOurImg(x.img) ? x.img : null, fx:cleanFx(x.fx), note:cleanNote(x.note), armor:cleanArmor(x.armor), insR:toVal(x.insR, 99), maru:toVal(x.maru, 99), stk:toVal(x.stk, 99), jk:cleanJk(x.jk) }, true);
+        setLive(ho, { san:toVal(x.san, 99, -99), base:toVal(x.base), insane:!!x.insane, hp:toVal(x.hp, 999, -99), hpMax:toVal(x.hpMax, 999), mp:toVal(x.mp, 999, -99), mpMax:toVal(x.mpMax, 999), sk:cleanSk(x.sk), img:isOurImg(x.img) ? x.img : null, fx:cleanFx(x.fx), note:cleanNote(x.note), armor:cleanArmor(x.armor), insR:toVal(x.insR, 99), maru:toVal(x.maru, 99, -99), stk:toVal(x.stk, 99), jk:cleanJk(x.jk) }, true);
       });
     }, () => setLiveMode("error"));
     fs.onSnapshot(fs.collection(db, "reports"), snap => {
@@ -661,7 +661,7 @@ function loadEmoji(){
   if(rxAll) return Promise.resolve(rxAll);
   if(rxLoading) return rxLoading;
   rxLoading = new Promise(res => {
-    const sc = document.createElement("script"); sc.src = "js/emoji.js?v=20261220-29";
+    const sc = document.createElement("script"); sc.src = "js/emoji.js?v=20261220-31";
     sc.onload = () => {
       rxAll = (window.RX_ALL || []).map(g => ({ n:g.n, list:g.l.split("\n").map(line => { const i = line.indexOf("|"); return { e:line.slice(0, i), k:kana(line.slice(i + 1)) }; }) }));
       res(rxAll);
@@ -1700,7 +1700,7 @@ function tableHtml(list){
     ${state.showCat ? `<td>${catHtml(d)}</td>` : ""}
     ${sanOn ? liveCells(d, cl) : ''}
     ${hmOn ? hmCells(d, key) : ''}
-    ${fxOn ? `<td class="fxc gb${state.edit ? " lvc" : ""}" data-fxc data-ho="${d.ho}">${fxTd(d.ho)}</td><td class="num lvc maruc${cl("MARU")}"><input type="text" class="lv sm" data-lv="maru" data-ho="${d.ho}" maxlength="2" autocomplete="off" inputmode="numeric" placeholder="0" value="${liveOf(d.ho).maru === null ? "" : liveOf(d.ho).maru}" aria-label="HO${d.ho} 〇の数"${state.edit ? "" : " disabled"}></td>` : ''}
+    ${fxOn ? `<td class="fxc gb${state.edit ? " lvc" : ""}" data-fxc data-ho="${d.ho}">${fxTd(d.ho)}</td><td class="num lvc maruc${cl("MARU")}"><input type="text" class="lv sm" data-lv="maru" data-ho="${d.ho}" maxlength="3" autocomplete="off" inputmode="numeric" placeholder="0" value="${liveOf(d.ho).maru === null ? "" : liveOf(d.ho).maru}" aria-label="HO${d.ho} 〇の数"${state.edit ? "" : " disabled"}></td>` : ''}
     ${stOn ? STX.map((k,i) => `<td class="num${cl(k)}${i === 0 ? " gb" : ""}">${d.st[k] === null ? "" : d.st[k]}</td>`).join("") : ''}
     ${skOn ? SKL.map((l,i) => `<td class="num${cl(l)}${i === 0 ? " gb" : ""}${state.edit ? " lvc" : ""}" data-skc="${esc(l)}" data-ho="${d.ho}">${skTd(d, l)}</td>`).join("")
       + `<td class="nw2 ${cl("nego").trim()}">${d.nego ? esc(d.nego.n) + " <b>" + d.nego.v + "</b>" : ""}</td>`
