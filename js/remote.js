@@ -22,8 +22,11 @@ const rowsFor = ho => RC_ROWS.filter(r => !r.only || r.only(ho));   // HOによ�
 const rowOf = k => RC_ROWS.find(r => r.k === k);
 const zeroPend = () => ({ san:0, hp:0, mp:0, armor:0, maru:0, stk:0 });
 const rc = { open:false, ho:null, pend:zeroPend(), mi:zeroPend(), pl:zeroPend(), neg:{}, ins:{}, fxp:{}, msg:"", warn:"" };   // ins = 発狂の変更 { on, r } / fxp = 付与の変更 { F:true/false }   // mi = −側で選んだ量 / pl = ＋側で選んだ量 / pend = pl − mi
-try { const v = JSON.parse(localStorage.getItem(RC_KEY) || "{}"); if(v.ho >= 1 && v.ho <= 26) rc.ho = v.ho; } catch(e){}
-const rcSave = () => { try { localStorage.setItem(RC_KEY, JSON.stringify({ ho:rc.ho })); } catch(e){} };
+try { const v = JSON.parse(localStorage.getItem(RC_KEY) || "{}"); if(v.ho >= 1 && v.ho <= 26) rc.ho = v.ho; if(v.ord === "dex") rc.ord = "dex"; } catch(e){}
+const rcSave = () => { try { localStorage.setItem(RC_KEY, JSON.stringify({ ho:rc.ho, ord:rc.ord || "ho" })); } catch(e){} };
+/* 並び順: HO順 / DEX順(データ一覧の INI の大きい順) */
+const iniOf = ho => { const v = typeof STD !== "undefined" && STD[ho] ? +String(STD[ho]).split(",")[0] : NaN; return isNaN(v) ? -1 : v; };
+const rcList = () => rc.ord === "dex" ? [...D].sort((a, b) => iniOf(b.ho) - iniOf(a.ho) || a.ho - b.ho) : D;
 const rcClear = () => { rc.pend = zeroPend(); rc.mi = zeroPend(); rc.pl = zeroPend(); rc.neg = {}; rc.ins = {}; rc.fxp = {}; rc.warn = ""; };
 /* 発狂・付与の「反映後の状態」 */
 const insNext = L => ({ on:"on" in rc.ins ? rc.ins.on : !!L.insane, r:"r" in rc.ins ? rc.ins.r : (L.insR ?? null) });
@@ -135,7 +138,10 @@ function fxRowHtml(L){
 }
 function rcHtml(){
   const ho = rc.ho, d = D.find(x => x.ho === ho);
-  const sel = `<select id="rc-ho" aria-label="HOを選ぶ"><option value="">HOを選ぶ</option>${D.map(x => `<option value="${x.ho}"${x.ho === ho ? " selected" : ""}>HO${x.ho} ${esc(x.pc)}</option>`).join("")}</select>`;
+  const list = rcList(), dx = rc.ord === "dex";
+  const sel = `<select id="rc-ho" aria-label="HOを選ぶ"><option value="">HOを選ぶ</option>${list.map(x => `<option value="${x.ho}"${x.ho === ho ? " selected" : ""}>${dx && iniOf(x.ho) >= 0 ? `[${iniOf(x.ho)}] ` : ""}HO${x.ho} ${esc(x.pc)}</option>`).join("")}</select>`
+    + `<button type="button" class="btn sm rc-ord" id="rc-ord" title="並び順を切り替える(DEX順はデータ一覧の INI の大きい順)">${dx ? "DEX順" : "HO順"}</button>`
+    + `<button type="button" class="btn sm rc-step" data-rcstep="-1" title="前の人(この並び順で)" aria-label="前の人">◀</button><button type="button" class="btn sm rc-step" data-rcstep="1" title="次の人(この並び順で)" aria-label="次の人">▶</button>`;
   if(!d) return `<div class="rc-head"><b>リモコン</b>${sel}<button class="btn rc-x" id="rc-close" aria-label="閉じる">✕</button></div><p class="rc-empty">操作するHOを選んでください。選んだHOは次から最初に出ます。</p>`;
   const L = liveOf(ho), any = rcAny(L);
   const rows = rowsFor(ho).map(r0 => {
@@ -207,6 +213,10 @@ document.addEventListener("click", e => {
   if(t.closest("#rc-close")){ rc.open = false; rcDraw(); return; }
   if(t.closest("#rc-go")){ rcApply(); return; }
   if(t.closest("#rc-reset")){ rcClear(); rcDraw(); return; }
+  if(t.id === "rc-ord"){ rc.ord = rc.ord === "dex" ? "ho" : "dex"; rcSave(); rcDraw(); return; }
+  const st = t.closest("[data-rcstep]"); if(st){ const l = rcList(), i = l.findIndex(x => x.ho === rc.ho), j = i < 0 ? 0 : (i + +st.dataset.rcstep + l.length) % l.length;
+    if(rc.ho && rcAny(liveOf(rc.ho)) && !confirm("反映していない変更があります。捨てて次の人へ移りますか?")) return;
+    rc.ho = l[j].ho; rcClear(); rc.msg = ""; rcUndo = null; clearTimeout(rcTimer); rcSave(); rcDraw(); return; }
   if(t.closest("#rc-undo")){ rcDoUndo(); return; }
   if(t.closest("[data-rcins]")){ const L = liveOf(rc.ho), n = insNext(L); rc.ins.on = !n.on; if(!rc.ins.on) rc.ins.r = null; rcDraw(); return; }
   const fx = t.closest("[data-rcfx]"); if(fx){ const L = liveOf(rc.ho), k = fx.dataset.rcfx, on = fxNext(L).includes(k); if((L.fx || []).includes(k) === !on) delete rc.fxp[k]; else rc.fxp[k] = !on; rcDraw(); return; }
