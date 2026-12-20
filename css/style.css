@@ -1347,6 +1347,7 @@ body[data-page="receipt"] #rcp{flex:1; min-height:0; display:flex; flex-directio
 #rcp .stg-copy, #rcp-modals .stg-copy{font-size:12.5px; color:var(--muted); display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:6px} #rcp .stg-copy:empty, #rcp-modals .stg-copy:empty{display:none}
 #rcp .stg-size, #rcp-modals .stg-size{display:flex; flex-wrap:wrap; gap:6px; align-items:center; font-size:13px} #rcp .stg-size input, #rcp-modals .stg-size input{width:56px}
 #rcp .stg-pal, #rcp-modals .stg-pal{display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 2px}
+#rcp .stg-lines, #rcp-modals .stg-lines{display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; font-size:12.5px; margin:4px 0} #rcp .stg-lines label, #rcp-modals .stg-lines label{display:inline-flex; gap:4px; align-items:center; cursor:pointer}
 #rcp .stg-clr, #rcp-modals .stg-clr{margin-left:auto; display:inline-flex; gap:6px} #rcp .stg-pal .stg-clr button, #rcp-modals .stg-pal .stg-clr button{padding:3px 10px; color:#b3261e; border-color:#f0c4c0}
 #rcp .stg-pal button, #rcp-modals .stg-pal button{display:inline-flex; align-items:center; gap:5px; border:1px solid var(--line); background:#fff; border-radius:999px; padding:3px 10px 3px 4px; font:inherit; font-size:12.5px; cursor:pointer}
 #rcp .stg-pal button i, #rcp-modals .stg-pal button i{width:16px; height:16px; border-radius:4px; border:1px solid rgba(0,0,0,.25); display:inline-block}
@@ -1378,7 +1379,7 @@ body[data-page="receipt"] #rcp{flex:1; min-height:0; display:flex; flex-directio
 #rcp .stg-card .hd, #rcp-modals .stg-card .hd{background:#eef0f2; color:#667; border-radius:4px; padding:0 3px} #rcp .stg-card .rv, #rcp-modals .stg-card .rv{background:#fff1c9; border-radius:4px; padding:0 3px; font-weight:700}
 #rcp .pl-rules, #rcp-modals .pl-rules{position:absolute; top:6px; right:6px; bottom:6px; width:min(380px, 70%); overflow:auto; z-index:6; background:rgba(255,255,255,.97); border:1px solid var(--line); border-radius:10px; padding:8px; box-shadow:0 4px 18px rgba(0,0,0,.18)}
 #rcp .pl-rules .stg-cards, #rcp-modals .pl-rules .stg-cards{grid-template-columns:1fr; padding:0}
-#rcp #pl-svg .cell, #rcp-modals #pl-svg .cell{stroke:rgba(30,60,70,.25); stroke-width:.03} #rcp #pl-svg .gim rect, #rcp-modals #pl-svg .gim rect{fill:#5d6f78; stroke:#fff; stroke-width:.05} #rcp #pl-svg .gim text, #rcp-modals #pl-svg .gim text{font:700 .26px var(--font-en); fill:#fff; text-anchor:middle; dominant-baseline:central}
+#rcp #pl-svg .cell, #rcp-modals #pl-svg .cell{stroke:rgba(30,60,70,.25); stroke-width:.03} #rcp #pl-svg .stg-edge, #rcp-modals #pl-svg .stg-edge{stroke:#1f2a30; stroke-width:.09; stroke-linecap:square; fill:none} #rcp #pl-svg .gim rect, #rcp-modals #pl-svg .gim rect{fill:#5d6f78; stroke:#fff; stroke-width:.05} #rcp #pl-svg .gim text, #rcp-modals #pl-svg .gim text{font:700 .26px var(--font-en); fill:#fff; text-anchor:middle; dominant-baseline:central}
 #rcp .fo-add input, #rcp-modals .fo-add input{flex:1}
 #rcp .fo-tw, #rcp-modals .fo-tw{max-height:min(55vh,520px)}
 #rcp .fo-tb td, #rcp-modals .fo-tb td{padding:3px 6px} #rcp .fo-tb input, #rcp-modals .fo-tb input{width:100%; min-width:120px} #rcp .fo-tb td.num, #rcp-modals .fo-tb td.num{text-align:center}
