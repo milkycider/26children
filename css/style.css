@@ -1200,6 +1200,7 @@ body[data-page="receipt"] #rcp{flex:1; min-height:0; display:flex; flex-directio
 #rcp .sv-tw, #rcp-modals .sv-tw{max-height:min(60vh,560px); margin:6px 0 0}
 #rcp .sv-tb th, #rcp-modals .sv-tb th{text-align:left; white-space:nowrap; font-weight:normal}
 #rcp .sv-tb input, #rcp-modals .sv-tb input{width:64px}
+#rcp .fo-tb input.fo-dex, #rcp-modals .fo-tb input.fo-dex, #rcp .fo-tb input.fo-pos, #rcp-modals .fo-tb input.fo-pos{width:64px} #rcp .fo-tb input.fo-pos, #rcp-modals .fo-tb input.fo-pos{text-transform:uppercase}
 #rcp .ini-tb td.ck, #rcp-modals .ini-tb td.ck{width:28px} #rcp .ini-tb input[type=checkbox], #rcp-modals .ini-tb input[type=checkbox]{width:auto} #rcp .ini-tb tr.off, #rcp-modals .ini-tb tr.off{opacity:.5} #rcp .ini-tb tr.sep td, #rcp-modals .ini-tb tr.sep td{background:#f5fbfd; font-size:12px; color:var(--muted); padding:3px 8px}
 #rcp .sv-tb input.sv-p, #rcp-modals .sv-tb input.sv-p{width:58px; text-transform:uppercase} #rcp .sv-tb.ex .sv-pos, #rcp-modals .sv-tb.ex .sv-pos{display:none}
 #rcp .sv-mx, #rcp-modals .sv-mx{font-size:11px; opacity:.55; margin-left:3px}
@@ -1315,6 +1316,7 @@ body[data-page="receipt"] #rcp{flex:1; min-height:0; display:flex; flex-directio
 #rcp .fxr input.fx-sk, #rcp-modals .fxr input.fx-sk{width:70px}
 
 #rcp .fxr.grp, #rcp-modals .fxr.grp{background:#f4f9ff}
+#rcp .fxr.cond, #rcp-modals .fxr.cond{border-left:3px solid #7b3fc4; padding-left:6px} #rcp .fx-wh select, #rcp-modals .fx-wh select{font-size:12px}
 #rcp .fx-u, #rcp-modals .fx-u{border:1px solid var(--line); background:#fff; color:var(--muted); border-radius:6px; padding:1px 7px; font-size:12px; cursor:pointer} #rcp .fx-u.on, #rcp-modals .fx-u.on{background:#7b8a93; color:#fff; border-color:#7b8a93}
 #rcp .chkw, #rcp-modals .chkw{display:flex !important; flex-wrap:wrap; align-items:center; gap:6px 12px} #rcp .chkw .chk, #rcp-modals .chkw .chk{flex:none} #rcp .chkw input[type=text], #rcp-modals .chkw input[type=text]{flex:1; min-width:200px}
 #rcp .fx-sp, #rcp-modals .fx-sp{border:1px dashed var(--accent); background:#fff; color:#0f6f93; border-radius:999px; padding:1px 9px; font-size:12px; cursor:pointer}
