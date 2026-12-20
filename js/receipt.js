@@ -7,6 +7,7 @@ const MODAL_HTML = "<!-- 1カウントの入力 -->\n<div class=\"ed\" id=\"ed\"
 { const s = document.createElement("section"); s.id = "rcp"; s.hidden = true; s.innerHTML = ROOT_HTML; document.getElementById("main").after(s);
   const m = document.createElement("div"); m.id = "rcp-modals"; m.innerHTML = MODAL_HTML; document.body.appendChild(m); }
 
+let ROLLADJ = new Map(), BON = new Map();   /* 表の札で使う(出目の変更・ダメージの補正)。読み込みですぐ描くので、いちばん上に置く */
 /* 外側を押すと閉じる画面の誤動作よけ: 中(入力欄など)で押し始めて外で離した(文字を選択した)ときは、
    外側のクリックとして扱わない */
 (() => {
@@ -956,10 +957,15 @@ function save(){
 /* ===== DB(Firestore)との同期 =====
    receipts/<ID> = { title, order, kind, raw, rounds, start, foes, updatedAt }。1レシートを1つの文書にまとめて保存する
    変わった戦闘だけ書き込む(届いた内容と比べる)。ほかの人の変更は届いたら描き直す */
-let rcpOn = false, rcpRemote = {}, rcpErr = false;
+let rcpOn = false, rcpRemote = {}, rcpErr = false, rcpOld = false;
+/* データの形の版。古いページ(開きっぱなしのタブ・古いキャッシュ)が新しい項目(敵のDEX・開始位置・追記など)を知らずに
+   上書きして消さないように、保存のときに必ず付ける。Firestore のルールで、これより古い版の書き込みは断る。
+   データの形を変えたら、ここと firestore.rules の数を一緒に上げる */
+const RCP_V = 4;
 const rcpFs = () => rcpOn && typeof fbCtx !== "undefined" && !!fbCtx;
-const rcpBody = b => ({ title:b.title, order:b.order || 0, ...(b.kind === "ex" ? { kind:"ex" } : {}), ...(b.raw ? { raw:1 } : {}), rounds:b.rounds, ...(b.start ? { start:b.start } : {}), ...(Array.isArray(b.foes) ? { foes:b.foes } : {}) });
+const rcpBody = b => ({ v:RCP_V, title:b.title, order:b.order || 0, ...(b.kind === "ex" ? { kind:"ex" } : {}), ...(b.raw ? { raw:1 } : {}), rounds:b.rounds, ...(b.start ? { start:b.start } : {}), ...(Array.isArray(b.foes) ? { foes:b.foes } : {}) });
 function rcpPush(){
+  if(rcpOld){ toast("このページは古い版です。保存する前に、ページを再読み込みしてください"); return; }
   const { fs, db:fdb } = fbCtx;
   db.battles.forEach((b, i) => {
     if(!b.order) b.order = Date.now() + i;
@@ -980,6 +986,7 @@ function rcpSub(){
   const { fs, db:fdb } = fbCtx;
   fs.onSnapshot(fs.collection(fdb, "receipts"), snap => {
     rcpErr = false;
+    if(snap.docs.some(q => (q.data().v || 0) > RCP_V) && !rcpOld){ rcpOld = true; toast("レシートが新しい版で保存されています。ページを再読み込みしてください(このままでは保存しません)"); }
     const list = snap.docs.map(q => { const x = q.data(); const st = svClean(x.start); return { id:q.id, title:String(x.title || "レシート"), order:x.order || 0, ...(x.kind === "ex" ? { kind:"ex" } : {}), ...(x.raw ? { raw:1 } : {}), rounds:Array.isArray(x.rounds) ? x.rounds : [], ...(st ? { start:st } : {}), ...(Array.isArray(x.foes) ? { foes:x.foes.filter(f => f && typeof f.n === "string").map(foeClean) } : {}) }; })
       .sort((a, c) => a.order - c.order || a.title.localeCompare(c.title, "ja"));
     rcpRemote = {}; list.forEach(b => { rcpRemote[b.id] = JSON.stringify(rcpBody(b)); });
@@ -1527,10 +1534,7 @@ document.getElementById("impf").addEventListener("submit", e => {
 });
 document.addEventListener("keydown", e => { if(e.key === "Escape") document.querySelectorAll("#rcp-modals .ed").forEach(d => d.hidden = true); });
 
-load();
-cur = db.battles[0]?.id || null;
-document.getElementById("rcp").hidden = state.page !== "receipt";
-if(state.page === "receipt") draw();
+/* 読み込みと最初の描画は、いちばん最後(すべての定義が済んでから) */
 
 /* ===== 表のドラッグスクロール(マウス用。タッチは標準スクロール) =====
    表を掴んで上下左右に動かせる。移動が4px未満ならクリック(行を開く)扱い */
@@ -2363,7 +2367,6 @@ function rollAdj(b){
   })));
   return m;
 }
-let ROLLADJ = new Map(), BON = new Map();
 
 /* ===== 敵・NPCの一覧の画面 ===== */
 let FO_ORD = (() => { try { return localStorage.getItem("roado-fo-ord") === "dex" ? "dex" : "add"; } catch(e){ return "add"; } })();
@@ -2394,6 +2397,10 @@ document.getElementById("fo-addb").addEventListener("click", () => {
 document.getElementById("fo-new").addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); document.getElementById("fo-addb").click(); } });
 document.getElementById("fo-close").addEventListener("click", () => { document.getElementById("fo").hidden = true; draw(); if(!document.getElementById("tgt-pn").hidden) tgtDraw(); });
 document.getElementById("fo-sort").addEventListener("click", () => { const b = B(); (b.foes || []).sort((a, c) => a.n.localeCompare(c.n, "ja", { numeric:true })); save(); foeOpen(); });
+document.getElementById("fo-body").addEventListener("input", e => {
+  const fo = e.target.dataset.fo; if(fo !== "dex" && fo !== "memo" && fo !== "pos") return;
+  clearTimeout(e.target._t); e.target._t = setTimeout(() => { if(document.activeElement === e.target) e.target.dispatchEvent(new Event("change", { bubbles:true })); }, 800);
+});
 document.getElementById("fo-body").addEventListener("change", e => {
   const fo = e.target.dataset.fo;
   if(fo === "memo"){ const b = B(), f = (b.foes || []).find(x => x.n === e.target.closest("tr").dataset.n); if(!f) return; const v = e.target.value.trim().slice(0, 60); if(v) f.memo = v; else delete f.memo; save(); return; }
@@ -2430,6 +2437,12 @@ function preText(p){ return p ? `${p.s || "前の判定"} ${p.roll ?? ""}${p.res
 document.querySelectorAll("#ed .edact button").forEach(b => b.addEventListener("mousedown", ev => ev.preventDefault()));
 
 fxBind();
+
+/* ===== 起動: データを読み込んで描く(定義がすべて済んだあと) ===== */
+load();
+cur = db.battles[0]?.id || null;
+document.getElementById("rcp").hidden = state.page !== "receipt";
+if(state.page === "receipt") draw();
 
 /* ===== 表記の一括置換(行動者の名前・行動・対象・備考) ===== */
 const RPL_F = ["name", "act", "tgt", "note"];
