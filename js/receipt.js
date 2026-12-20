@@ -1043,7 +1043,8 @@ function draw(){
   if(rnd && !b.rounds.some(r => r.n === rnd)) rnd = b.rounds.length ? b.rounds[b.rounds.length - 1].n : 0;
   tabs.innerHTML = `<button class="tab${rnd === 0 ? " on" : ""}" data-rnd="0">すべて</button>`
     + b.rounds.map(r => `<button class="tab${r.n === rnd ? " on" : ""}" data-rnd="${r.n}">${esc(rLab(b, r.n))}</button>`).join("")
-    + `<button class="tab add" id="b-nr">＋ 次の${ex ? "シーン" : "ラウンド"}</button>` + (ex && rnd ? `<button class="tab add" id="b-rs">シーンの名前を変える</button>` : "");
+    + `<button class="tab add" id="b-nr">＋ 次の${ex ? "シーン" : "ラウンド"}</button>` + (ex && rnd ? `<button class="tab add" id="b-rs">シーンの名前を変える</button>` : "")
+    + (rnd ? `<span class="rdel"><button class="tab add" id="b-rblank" title="まだ記録していない空の枠だけを消します">空の枠を消す</button><button class="tab add danger" id="b-rclr" title="この${ex ? "シーン" : "ラウンド"}の行をすべて消します(タブは残す)">行を全部消す</button><button class="tab add danger" id="b-rdel" title="この${ex ? "シーン" : "ラウンド"}をタブごと消します。あとのものは番号が1つずつ詰まります">${ex ? "シーン" : "ラウンド"}ごと消す</button></span>` : "");
   /* 行動者の絞り込み(この戦闘に出てくる人だけ) */
   const people = new Map();
   b.rounds.forEach(r => r.entries.forEach(e => { const k = whoKey(e); if(!people.has(k)) people.set(k, e); }));
@@ -1403,6 +1404,15 @@ document.addEventListener("click", e => {
   const nk = t.closest("[data-nbk]"); if(nk){ document.querySelectorAll("#nb-k [data-nbk]").forEach(x => x.classList.toggle("on", x === nk)); return; }
   if(t.id === "b-mvu" || t.id === "b-mvd"){ const b = B(), i = db.battles.indexOf(b), j = i + (t.id === "b-mvu" ? -1 : 1); if(!b || j < 0 || j >= db.battles.length) return;
     [db.battles[i], db.battles[j]] = [db.battles[j], db.battles[i]]; bRenum(); save(); draw(); toast("順番を変えました。開始の値の引き継ぎも、この順番になります"); return; }
+  if(t.id === "b-rblank" || t.id === "b-rclr" || t.id === "b-rdel"){
+    const b = B(), r = b && b.rounds.find(x => x.n === rnd); if(!r) return;
+    const lab = rLab(b, rnd), blank = r.entries.filter(isBlank).length, real = r.entries.length - blank;
+    if(t.id === "b-rblank"){ if(!blank){ toast("空の枠はありません"); return; } r.entries = r.entries.filter(e => !isBlank(e)); save(); draw(); toast(`${lab} の空の枠を${blank}個消しました`); return; }
+    if(t.id === "b-rclr"){ if(!r.entries.length){ toast("行はありません"); return; } if(!confirm(`${lab} の行を全部(記録した${real}行・空の枠${blank}個)消しますか?\n元に戻せません。`)) return; r.entries = []; save(); draw(); toast(`${lab} の行を全部消しました`); return; }
+    if(!confirm(`${lab} を${r.entries.length ? `、中の行(記録した${real}行・空の枠${blank}個)ごと` : ""}消しますか?\nあとの${isEx(b) ? "シーン" : "ラウンド"}は番号が1つずつ詰まります。元に戻せません。`)) return;
+    b.rounds = b.rounds.filter(x => x !== r); b.rounds.forEach((x, i) => { x.n = i + 1; }); if(!b.rounds.length) b.rounds = [{ n:1, ...(isEx(b) ? { name:"シーン1" } : {}), entries:[] }];
+    rnd = Math.min(rnd, b.rounds.length); save(); draw(); toast(`${lab} を消しました`); return;
+  }
   if(t.id === "b-rs"){ const b = B(), r = b && b.rounds.find(x => x.n === rnd); if(!r) return; const v = prompt("シーンの名前", rLab(b, rnd)); if(v !== null){ if(v.trim()) r.name = v.trim().slice(0, 40); else delete r.name; save(); draw(); } return; }
   if(t.id === "b-ren"){ const b = B(); const v = prompt("レシートの名前", b.title); if(v){ b.title = v; save(); draw(); } return; }
   if(t.id === "b-del"){ const b = B(); if(!b) return; if(!confirm(`「${b.title}」を削除します。元に戻せません。よろしいですか?`)) return; db.battles = db.battles.filter(x => x !== b); rcpDelete(b.id); cur = db.battles[0]?.id || null; rnd = 0; save(); draw(); return; }
@@ -2399,7 +2409,14 @@ document.getElementById("fo-close").addEventListener("click", () => { document.g
 document.getElementById("fo-sort").addEventListener("click", () => { const b = B(); (b.foes || []).sort((a, c) => a.n.localeCompare(c.n, "ja", { numeric:true })); save(); foeOpen(); });
 document.getElementById("fo-body").addEventListener("input", e => {
   const fo = e.target.dataset.fo; if(fo !== "dex" && fo !== "memo" && fo !== "pos") return;
-  clearTimeout(e.target._t); e.target._t = setTimeout(() => { if(document.activeElement === e.target) e.target.dispatchEvent(new Event("change", { bubbles:true })); }, 800);
+  clearTimeout(e.target._t); e.target._t = setTimeout(() => {
+    if(document.activeElement !== e.target) return;
+    const v = e.target.value.normalize("NFKC").trim();
+    if(fo === "pos" && v && !posClean(v)) return;                  /* 打っている途中(「C」だけなど)は待つ。書き終わって欄を離れたときに確かめる */
+    if(fo === "dex" && v && isNaN(+v)) return;
+    if(fo === "pos" && v && posClean(v) !== v.toUpperCase().replace(/\s+/g, " ")) return;   /* 「C1」→「C19」のように続きを打つ途中で、書き直して欄が変わらないように */
+    e.target.dispatchEvent(new Event("change", { bubbles:true }));
+  }, 900);
 });
 document.getElementById("fo-body").addEventListener("change", e => {
   const fo = e.target.dataset.fo;

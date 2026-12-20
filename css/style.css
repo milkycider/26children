@@ -1024,6 +1024,7 @@ body[data-page="receipt"] #rcp{flex:1; min-height:0; display:flex; flex-directio
 #rcp tr.lhead td, #rcp-modals tr.lhead td{background:#f7fbf5; font-weight:700; color:#2d6a3e; padding:4px 10px; font-size:13px}
 #rcp tr.lhead .rx-sub, #rcp-modals tr.lhead .rx-sub{font-weight:400; color:var(--muted); font-size:12px; margin-left:6px}
 #rcp .bmv, #rcp-modals .bmv{display:inline-flex; gap:2px}
+#rcp .rdel, #rcp-modals .rdel{display:inline-flex; gap:4px; margin-left:auto} #rcp .tab.add.danger, #rcp-modals .tab.add.danger{color:#b3261e; border-color:#f0c4c0}
 #rcp .nbk button, #rcp-modals .nbk button{flex:1}
 #rcp .nbk button.on, #rcp-modals .nbk button.on{background:var(--accent); border-color:var(--accent); color:#fff}
 #rcp #ed.ex .bt-only, #rcp-modals #ed.ex .bt-only{display:none} #rcp #ed:not(.ex) .ex-only, #rcp-modals #ed:not(.ex) .ex-only{display:none}
