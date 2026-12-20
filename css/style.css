@@ -1162,6 +1162,18 @@ body[data-page="receipt"] #rcp{flex:1; min-height:0; display:flex; flex-directio
   linear-gradient(to bottom, #062a4f 0%, #0e4f80 40%, #1a76a8 58%, transparent 58%),
   repeating-linear-gradient(90deg, #4f6b6e 0 46px, #435c5f 46px 48px)}
 #rcp .pl-cap.bg-sea .bs-more, #rcp-modals .pl-cap.bg-sea .bs-more{background:rgba(255,255,255,.9)}
+#rcp .pl-cap.bg-cave, #rcp-modals .pl-cap.bg-cave{background:
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='90' viewBox='0 0 320 90'%3E%3Cpath fill='%2316130f' d='M0 0H320V10L306 10 300 46 292 12 272 14 262 70 252 14 230 12 222 34 214 12 190 10 180 58 170 12 150 14 142 30 134 12 112 10 102 78 92 12 72 14 64 40 56 12 36 10 28 52 20 10 0 10Z'/%3E%3Cpath fill='%232b2621' d='M262 70 258 40 266 40Z M102 78 98 44 106 44Z M180 58 176 36 184 36Z'/%3E%3C/svg%3E") 0 0 / 320px 26% repeat-x,
+  radial-gradient(circle 3px at 12% 38%, #ffd27a 60%, transparent 70%),
+  radial-gradient(circle 3px at 88% 34%, #ffd27a 60%, transparent 70%),
+  radial-gradient(ellipse 16% 34% at 12% 40%, rgba(255,160,60,.42), transparent 72%),
+  radial-gradient(ellipse 16% 34% at 88% 36%, rgba(255,160,60,.36), transparent 72%),
+  radial-gradient(ellipse 22% 10% at 30% 66%, #4a423b 96%, transparent 100%),
+  radial-gradient(ellipse 18% 8% at 72% 64%, #463e37 96%, transparent 100%),
+  linear-gradient(to bottom, transparent 60%, #1f1b18 60%, #2b2622 62%, transparent 62%),
+  radial-gradient(ellipse 70% 60% at 50% 42%, #4b4540 0%, #35302c 55%, #201c19 100%) 0 0 / 100% 61% no-repeat,
+  linear-gradient(to bottom, #3e3732 0%, #2a2420 100%)}
+#rcp .pl-cap.bg-cave .bs-more, #rcp-modals .pl-cap.bg-cave .bs-more{background:rgba(255,255,255,.9)}
 #rcp .pl-cap.bg-village, #rcp-modals .pl-cap.bg-village{background:
   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='60' viewBox='0 0 260 60'%3E%3Cg fill='%23a0522d'%3E%3Cpath d='M20 34 L40 18 L60 34 Z'/%3E%3Cpath d='M150 30 L174 12 L198 30 Z'/%3E%3C/g%3E%3Cg fill='%23f3e3c3'%3E%3Crect x='25' y='34' width='30' height='22'/%3E%3Crect x='156' y='30' width='36' height='26'/%3E%3C/g%3E%3Cg fill='%236b4a2f'%3E%3Crect x='36' y='44' width='8' height='12'/%3E%3Crect x='170' y='42' width='9' height='14'/%3E%3C/g%3E%3Cg fill='%233e8a4a'%3E%3Ccircle cx='100' cy='40' r='14'/%3E%3Crect x='98' y='46' width='4' height='12' fill='%236b4a2f'/%3E%3Ccircle cx='230' cy='38' r='16'/%3E%3C/g%3E%3C/svg%3E") 0 calc(56% - 58px) / 260px 60px repeat-x,
   radial-gradient(ellipse 40% 22% at 25% 56%, #6fb36a 98%, transparent 100%),
